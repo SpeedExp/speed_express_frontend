@@ -6,13 +6,19 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Calculator,
+  ClipboardList,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Package,
+  ReceiptIndianRupee,
+  ScrollText,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
   Truck,
+  Users,
   Wallet,
   X,
   Search,
@@ -22,7 +28,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { cn, formatCurrency, formatStatusLabel } from '@/lib/utils';
 
-const NAV_ITEMS = [
+const SELLER_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/dashboard/orders', label: 'Orders', icon: Package },
   { href: '/dashboard/shipments', label: 'Shipments', icon: Truck },
@@ -30,6 +36,17 @@ const NAV_ITEMS = [
   { href: '/dashboard/ndr', label: 'NDR & Returns', icon: AlertTriangle },
   { href: '/dashboard/wallet', label: 'Wallet & Billing', icon: Wallet },
   { href: '/dashboard/settings', label: 'Settings & Team', icon: Settings },
+];
+
+const ADMIN_NAV = [
+  { href: '/dashboard/admin', label: 'Admin Overview', icon: ShieldAlert },
+  { href: '/dashboard/admin/orders', label: 'All Orders Received', icon: ClipboardList },
+  { href: '/dashboard/admin/shipments', label: 'All Shipments', icon: Truck },
+  { href: '/dashboard/admin/rates', label: 'Rate & Markup Rules', icon: SlidersHorizontal },
+  { href: '/dashboard/admin/users', label: 'Users & Orgs', icon: Users },
+  { href: '/dashboard/admin/transactions', label: 'Transaction Logs', icon: ReceiptIndianRupee },
+  { href: '/dashboard/admin/tickets', label: 'Support Tickets', icon: LifeBuoy },
+  { href: '/dashboard/admin/audit', label: 'Audit Logs', icon: ScrollText },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -54,19 +71,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (!initialized || loading || !user || !activeOrganization) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f9ff] gap-4">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f5f9ff]">
         <BrandLogo variant="light" layout="mark" height={48} className="animate-pulse" />
         <p className="text-sm font-medium text-brand-700">Loading Speed Express workspace…</p>
       </div>
     );
   }
 
-  const navLinks = user.isSuperAdmin
-    ? [...NAV_ITEMS, { href: '/dashboard/admin', label: 'Super Admin', icon: ShieldAlert }]
-    : NAV_ITEMS;
+  const allNav = user.isSuperAdmin ? [...ADMIN_NAV, ...SELLER_NAV] : SELLER_NAV;
 
-  const isActive = (href: string) =>
-    href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(href);
+  const isActive = (href: string) => {
+    if (href === '/dashboard') return pathname === '/dashboard';
+    if (href === '/dashboard/admin') return pathname === '/dashboard/admin';
+    return pathname.startsWith(href);
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -74,9 +92,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     window.location.assign('/login');
   };
 
+  const renderLink = (item: { href: string; label: string; icon: React.ComponentType<{ className?: string }> }) => {
+    const Icon = item.icon;
+    const active = isActive(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setDrawerOpen(false)}
+        className={cn(
+          'flex items-center gap-3 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-all',
+          active
+            ? 'bg-gradient-to-r from-brand-600 to-brand-500 text-white shadow-glow'
+            : 'text-brand-100/80 hover:bg-white/10 hover:text-white',
+        )}
+      >
+        <Icon className="h-[17px] w-[17px] shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#f5f9ff]">
-      {/* Mobile Overlay */}
       {drawerOpen && (
         <div
           className="fixed inset-0 z-40 bg-brand-950/50 backdrop-blur-xs lg:hidden"
@@ -84,7 +122,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         />
       )}
 
-      {/* Sidebar (Deep Navy + Crisp Blue/White Active Pill) */}
+      {/* Sidebar */}
       <aside
         className={cn(
           'no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-brand-950 text-white transition-transform duration-200 lg:translate-x-0',
@@ -92,7 +130,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-          <Link href="/dashboard">
+          <Link href={user.isSuperAdmin ? '/dashboard/admin' : '/dashboard'}>
             <BrandLogo variant="dark" layout="horizontal" height={30} />
           </Link>
           <button
@@ -105,12 +143,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
 
         {/* Active Org Badge */}
-        <div className="mx-3 mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
+        <div className="mx-3 mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-cyanbrand-400">
-            Workspace
+            {user.isSuperAdmin ? 'Super Admin Mode' : 'Workspace'}
           </p>
           <p className="mt-0.5 truncate text-sm font-bold text-white">{activeOrganization.name}</p>
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-brand-200">
+          <div className="mt-1 flex items-center justify-between text-[11px] text-brand-200">
             <span>{formatStatusLabel(activeOrganization.role)}</span>
             <span className="rounded bg-brand-600/50 px-1.5 py-0.5 uppercase">
               {activeOrganization.plan}
@@ -118,27 +156,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </div>
 
-        <nav className="mt-5 flex-1 space-y-1 overflow-y-auto px-3">
-          {navLinks.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setDrawerOpen(false)}
-                className={cn(
-                  'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all',
-                  active
-                    ? 'bg-gradient-to-r from-brand-600 to-brand-500 text-white shadow-glow'
-                    : 'text-brand-100/80 hover:bg-white/10 hover:text-white',
-                )}
-              >
-                <Icon className="h-4.5 w-4.5 h-[18px] w-[18px] shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+        <nav className="mt-4 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+          {user.isSuperAdmin && (
+            <div>
+              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-cyanbrand-400/90">
+                Admin Control Tower
+              </p>
+              <div className="space-y-0.5">{ADMIN_NAV.map(renderLink)}</div>
+            </div>
+          )}
+
+          <div>
+            {user.isSuperAdmin && (
+              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-brand-300/70">
+                Seller Workspace
+              </p>
+            )}
+            <div className="space-y-0.5">{SELLER_NAV.map(renderLink)}</div>
+          </div>
         </nav>
 
         <div className="border-t border-white/10 p-3">
@@ -148,7 +183,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             <Search className="h-4 w-4" /> Public Tracking Portal
           </Link>
-          <div className="flex items-center justify-between rounded-xl px-2 py-2">
+          <div className="flex items-center justify-between rounded-xl px-2 py-1.5">
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-white">{user.name}</p>
               <p className="truncate text-[11px] text-brand-300">{user.email}</p>
@@ -167,7 +202,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main Content */}
       <div className="flex min-h-screen flex-col lg:pl-64">
-        {/* Topbar */}
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-brand-100 bg-white/90 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -182,7 +216,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <BrandLogo variant="light" layout="mark" height={28} />
             </div>
             <h1 className="hidden text-base font-bold text-brand-950 sm:block">
-              {navLinks.find((n) => isActive(n.href))?.label || 'Speed Express'}
+              {allNav.find((n) => isActive(n.href))?.label || 'Speed Express'}
             </h1>
           </div>
 
