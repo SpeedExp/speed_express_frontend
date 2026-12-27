@@ -3,9 +3,18 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Search, Truck, X } from 'lucide-react';
+import { Ban, Plus, Search, Truck, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { FieldError, RequiredMark } from '@/components/FieldError';
+import {
+  hasErrors,
+  inputErrorClass,
+  isValidPhone,
+  isValidPincode,
+  type FieldErrors,
+} from '@/lib/validation';
 import { formatCurrency, formatDate, formatWeight } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 
@@ -16,7 +25,13 @@ interface OrderItem {
   paymentMode: 'prepaid' | 'cod';
   orderValue: number;
   customer: { name: string; phone: string; city: string; state: string; pincode: string };
-  packageDetails: { chargedWeightGrams: number; weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number };
+  packageDetails: {
+    chargedWeightGrams: number;
+    weightGrams: number;
+    lengthCm: number;
+    breadthCm: number;
+    heightCm: number;
+  };
   items: Array<{ name: string; quantity: number }>;
   createdAt: string;
 }
@@ -32,30 +47,39 @@ interface RateQuote {
   features: string[];
 }
 
+const INITIAL_FORM = {
+  customerName: '',
+  customerPhone: '',
+  addressLine1: '',
+  city: '',
+  state: '',
+  pincode: '',
+  itemName: '',
+  orderValue: '999',
+  paymentMode: 'prepaid' as 'prepaid' | 'cod',
+  weightGrams: '500',
+  lengthCm: '20',
+  breadthCm: '15',
+  heightCm: '8',
+};
+
 export default function OrdersPage() {
   const qc = useQueryClient();
   const fetchMe = useAuthStore((s) => s.fetchMe);
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [bookingOrder, setBookingOrder] = useState<OrderItem | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderItem | null>(null);
   const [quotes, setQuotes] = useState<RateQuote[]>([]);
   const [loadingRates, setLoadingRates] = useState(false);
 
-  const [form, setForm] = useState({
-    customerName: '',
-    customerPhone: '',
-    addressLine1: '',
-    city: '',
-    state: '',
-    pincode: '',
-    itemName: '',
-    orderValue: '999',
-    paymentMode: 'prepaid' as 'prepaid' | 'cod',
-    weightGrams: '500',
-    lengthCm: '20',
-    breadthCm: '15',
-    heightCm: '8',
-  });
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [errors, setErrors] = useState<FieldErrors<keyof typeof INITIAL_FORM>>({});
+
+  const updateField = (field: keyof typeof INITIAL_FORM, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
 
   const { data: orders, isLoading } = useQuery({
     queryKey: ['orders', search],
@@ -72,14 +96,14 @@ export default function OrdersPage() {
         orderValue: Number(form.orderValue),
         codAmount: form.paymentMode === 'cod' ? Number(form.orderValue) : 0,
         customer: {
-          name: form.customerName,
-          phone: form.customerPhone,
-          addressLine1: form.addressLine1,
-          city: form.city,
-          state: form.state,
-          pincode: form.pincode,
+          name: form.customerName.trim(),
+          phone: form.customerPhone.trim(),
+          addressLine1: form.addressLine1.trim(),
+          city: form.city.trim(),
+          state: form.state.trim(),
+          pincode: form.pincode.trim(),
         },
-        items: [{ name: form.itemName, quantity: 1, unitPrice: Number(form.orderValue) }],
+        items: [{ name: form.itemName.trim(), quantity: 1, unitPrice: Number(form.orderValue) }],
         weightGrams: Number(form.weightGrams),
         lengthCm: Number(form.lengthCm),
         breadthCm: Number(form.breadthCm),
@@ -88,25 +112,57 @@ export default function OrdersPage() {
     onSuccess: () => {
       toast.success('Order created and ready to ship!');
       setShowCreate(false);
-      setForm({
-        customerName: '',
-        customerPhone: '',
-        addressLine1: '',
-        city: '',
-        state: '',
-        pincode: '',
-        itemName: '',
-        orderValue: '999',
-        paymentMode: 'prepaid',
-        weightGrams: '500',
-        lengthCm: '20',
-        breadthCm: '15',
-        heightCm: '8',
-      });
+      setForm(INITIAL_FORM);
+      setErrors({});
       qc.invalidateQueries({ queryKey: ['orders'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not create order'),
+  });
+
+  const validateAndCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next: FieldErrors<keyof typeof INITIAL_FORM> = {};
+
+    if (!form.customerName.trim()) next.customerName = 'Customer name is required';
+    if (!form.customerPhone.trim()) next.customerPhone = 'Phone number is required';
+    else if (!isValidPhone(form.customerPhone)) next.customerPhone = 'Enter a valid 10-digit phone';
+
+    if (!form.addressLine1.trim() || form.addressLine1.trim().length < 4) {
+      next.addressLine1 = 'Enter full street address (min 4 chars)';
+    }
+    if (!form.city.trim()) next.city = 'City is required';
+    if (!form.state.trim()) next.state = 'State is required';
+    if (!isValidPincode(form.pincode)) next.pincode = 'Enter a 6-digit pincode';
+
+    if (!form.itemName.trim()) next.itemName = 'Product name is required';
+    if (!Number(form.orderValue) || Number(form.orderValue) < 1) {
+      next.orderValue = 'Value must be at least ₹1';
+    }
+    if (!Number(form.weightGrams) || Number(form.weightGrams) < 50) {
+      next.weightGrams = 'Min 50 g';
+    }
+    if (Number(form.lengthCm) < 1) next.lengthCm = 'Min 1 cm';
+    if (Number(form.breadthCm) < 1) next.breadthCm = 'Min 1 cm';
+    if (Number(form.heightCm) < 1) next.heightCm = 'Min 1 cm';
+
+    setErrors(next);
+    if (hasErrors(next)) {
+      toast.error('Please fill all required order fields correctly');
+      return;
+    }
+    createMutation.mutate();
+  };
+
+  const cancelMutation = useMutation({
+    mutationFn: async (orderId: string) => api.post(`/orders/${orderId}/cancel`),
+    onSuccess: () => {
+      toast.success('Order cancelled');
+      setCancelTarget(null);
+      qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not cancel order'),
   });
 
   const openBookModal = async (order: OrderItem) => {
@@ -216,13 +272,23 @@ export default function OrdersPage() {
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     {o.status === 'ready_to_ship' ? (
-                      <button
-                        type="button"
-                        onClick={() => openBookModal(o)}
-                        className="btn-primary py-1.5 text-xs"
-                      >
-                        <Truck className="h-3.5 w-3.5" /> Ship Now
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openBookModal(o)}
+                          className="btn-primary py-1.5 text-xs"
+                        >
+                          <Truck className="h-3.5 w-3.5" /> Ship Now
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(o)}
+                          title="Cancel Order"
+                          className="btn-secondary border-rose-200 px-2.5 py-1.5 text-xs text-rose-600 hover:bg-rose-50"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-xs text-slate-400">—</span>
                     )}
@@ -247,81 +313,188 @@ export default function OrdersPage() {
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-brand-950">Create New Order</h3>
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg p-1 hover:bg-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreate(false);
+                  setErrors({});
+                }}
+                className="rounded-lg p-1 hover:bg-slate-100"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                createMutation.mutate();
-              }}
-              className="space-y-4"
-            >
+            <form noValidate onSubmit={validateAndCreate} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="label-text">Customer Name</label>
-                  <input required className="input-field" value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} />
+                  <label className="label-text">
+                    Customer Name <RequiredMark />
+                  </label>
+                  <input
+                    className={`input-field ${inputErrorClass(errors.customerName)}`}
+                    value={form.customerName}
+                    onChange={(e) => updateField('customerName', e.target.value)}
+                  />
+                  <FieldError message={errors.customerName} />
                 </div>
                 <div>
-                  <label className="label-text">Phone</label>
-                  <input required className="input-field" value={form.customerPhone} onChange={(e) => setForm({ ...form, customerPhone: e.target.value })} placeholder="9876543210" />
+                  <label className="label-text">
+                    Phone <RequiredMark />
+                  </label>
+                  <input
+                    className={`input-field ${inputErrorClass(errors.customerPhone)}`}
+                    value={form.customerPhone}
+                    onChange={(e) => updateField('customerPhone', e.target.value)}
+                    placeholder="9876543210"
+                  />
+                  <FieldError message={errors.customerPhone} />
                 </div>
               </div>
               <div>
-                <label className="label-text">Delivery Address</label>
-                <input required className="input-field" value={form.addressLine1} onChange={(e) => setForm({ ...form, addressLine1: e.target.value })} />
+                <label className="label-text">
+                  Delivery Address <RequiredMark />
+                </label>
+                <input
+                  className={`input-field ${inputErrorClass(errors.addressLine1)}`}
+                  value={form.addressLine1}
+                  onChange={(e) => updateField('addressLine1', e.target.value)}
+                />
+                <FieldError message={errors.addressLine1} />
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="label-text">City</label>
-                  <input required className="input-field" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                  <label className="label-text">
+                    City <RequiredMark />
+                  </label>
+                  <input
+                    className={`input-field ${inputErrorClass(errors.city)}`}
+                    value={form.city}
+                    onChange={(e) => updateField('city', e.target.value)}
+                  />
+                  <FieldError message={errors.city} />
                 </div>
                 <div>
-                  <label className="label-text">State</label>
-                  <input required className="input-field" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+                  <label className="label-text">
+                    State <RequiredMark />
+                  </label>
+                  <input
+                    className={`input-field ${inputErrorClass(errors.state)}`}
+                    value={form.state}
+                    onChange={(e) => updateField('state', e.target.value)}
+                  />
+                  <FieldError message={errors.state} />
                 </div>
                 <div>
-                  <label className="label-text">Pincode</label>
-                  <input required maxLength={6} className="input-field" value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} />
+                  <label className="label-text">
+                    Pincode <RequiredMark />
+                  </label>
+                  <input
+                    maxLength={6}
+                    className={`input-field ${inputErrorClass(errors.pincode)}`}
+                    value={form.pincode}
+                    onChange={(e) => updateField('pincode', e.target.value.replace(/\D/g, ''))}
+                  />
+                  <FieldError message={errors.pincode} />
                 </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
-                  <label className="label-text">Product Name</label>
-                  <input required className="input-field" value={form.itemName} onChange={(e) => setForm({ ...form, itemName: e.target.value })} />
+                  <label className="label-text">
+                    Product Name <RequiredMark />
+                  </label>
+                  <input
+                    className={`input-field ${inputErrorClass(errors.itemName)}`}
+                    value={form.itemName}
+                    onChange={(e) => updateField('itemName', e.target.value)}
+                  />
+                  <FieldError message={errors.itemName} />
                 </div>
                 <div>
-                  <label className="label-text">Value (₹)</label>
-                  <input required type="number" min={1} className="input-field" value={form.orderValue} onChange={(e) => setForm({ ...form, orderValue: e.target.value })} />
+                  <label className="label-text">
+                    Value (₹) <RequiredMark />
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    className={`input-field ${inputErrorClass(errors.orderValue)}`}
+                    value={form.orderValue}
+                    onChange={(e) => updateField('orderValue', e.target.value)}
+                  />
+                  <FieldError message={errors.orderValue} />
                 </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
                   <label className="label-text">Mode</label>
-                  <select className="input-field" value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value as 'prepaid' | 'cod' })}>
+                  <select
+                    className="input-field"
+                    value={form.paymentMode}
+                    onChange={(e) => updateField('paymentMode', e.target.value)}
+                  >
                     <option value="prepaid">Prepaid</option>
                     <option value="cod">COD</option>
                   </select>
                 </div>
                 <div>
-                  <label className="label-text">Weight (g)</label>
-                  <input required type="number" min={50} className="input-field" value={form.weightGrams} onChange={(e) => setForm({ ...form, weightGrams: e.target.value })} />
+                  <label className="label-text">
+                    Weight (g) <RequiredMark />
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    className={`input-field ${inputErrorClass(errors.weightGrams)}`}
+                    value={form.weightGrams}
+                    onChange={(e) => updateField('weightGrams', e.target.value)}
+                  />
+                  <FieldError message={errors.weightGrams} />
                 </div>
                 <div>
-                  <label className="label-text">L × B (cm)</label>
+                  <label className="label-text">
+                    L × B (cm) <RequiredMark />
+                  </label>
                   <div className="flex gap-1">
-                    <input required type="number" min={1} className="input-field px-2" value={form.lengthCm} onChange={(e) => setForm({ ...form, lengthCm: e.target.value })} />
-                    <input required type="number" min={1} className="input-field px-2" value={form.breadthCm} onChange={(e) => setForm({ ...form, breadthCm: e.target.value })} />
+                    <input
+                      type="number"
+                      min={1}
+                      className={`input-field px-2 ${inputErrorClass(errors.lengthCm)}`}
+                      value={form.lengthCm}
+                      onChange={(e) => updateField('lengthCm', e.target.value)}
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      className={`input-field px-2 ${inputErrorClass(errors.breadthCm)}`}
+                      value={form.breadthCm}
+                      onChange={(e) => updateField('breadthCm', e.target.value)}
+                    />
                   </div>
+                  <FieldError message={errors.lengthCm || errors.breadthCm} />
                 </div>
                 <div>
-                  <label className="label-text">Height (cm)</label>
-                  <input required type="number" min={1} className="input-field" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} />
+                  <label className="label-text">
+                    Height (cm) <RequiredMark />
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    className={`input-field ${inputErrorClass(errors.heightCm)}`}
+                    value={form.heightCm}
+                    onChange={(e) => updateField('heightCm', e.target.value)}
+                  />
+                  <FieldError message={errors.heightCm} />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary">Cancel</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreate(false);
+                    setErrors({});
+                  }}
+                  className="btn-secondary"
+                >
+                  Cancel
+                </button>
                 <button type="submit" disabled={createMutation.isPending} className="btn-primary">
                   {createMutation.isPending ? 'Creating…' : 'Create Order'}
                 </button>
@@ -395,6 +568,19 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title={`Cancel order ${cancelTarget?.orderNumber ?? ''}?`}
+        description="This order will be marked as cancelled and cannot be shipped until recreated."
+        confirmLabel="Cancel Order"
+        variant="danger"
+        loading={cancelMutation.isPending}
+        onConfirm={() => {
+          if (cancelTarget) cancelMutation.mutate(cancelTarget._id);
+        }}
+        onClose={() => setCancelTarget(null)}
+      />
     </div>
   );
 }

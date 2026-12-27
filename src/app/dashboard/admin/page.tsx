@@ -1,11 +1,23 @@
 'use client';
 
-import React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Building2, Database, Server, ShieldAlert, Users, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
+
+interface AdminOrg {
+  _id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  status: string;
+  walletBalance: number;
+  createdAt: string;
+}
 
 interface AdminOverview {
   metrics: {
@@ -21,15 +33,7 @@ interface AdminOverview {
     queueMode: string;
     uptimeSeconds: number;
   };
-  organizations: Array<{
-    _id: string;
-    name: string;
-    slug: string;
-    plan: string;
-    status: string;
-    walletBalance: number;
-    createdAt: string;
-  }>;
+  organizations: AdminOrg[];
   auditLogs: Array<{
     _id: string;
     action: string;
@@ -40,9 +44,23 @@ interface AdminOverview {
 }
 
 export default function SuperAdminPage() {
+  const qc = useQueryClient();
+  const [toggleTarget, setToggleTarget] = useState<AdminOrg | null>(null);
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-overview'],
     queryFn: async () => (await api.get<AdminOverview>('/admin/overview')).data,
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'active' | 'suspended' }) =>
+      api.patch(`/admin/organizations/${id}/status`, { status }),
+    onSuccess: (_res, vars) => {
+      toast.success(`Organization marked as ${vars.status}`);
+      setToggleTarget(null);
+      qc.invalidateQueries({ queryKey: ['admin-overview'] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Status update failed'),
   });
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading platform telemetry…</div>;
@@ -120,13 +138,14 @@ export default function SuperAdminPage() {
           <h3 className="text-base font-bold text-brand-950">Tenant Organizations</h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-left text-sm">
+          <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="bg-brand-50/70 text-xs font-semibold uppercase text-slate-500">
               <tr>
                 <th className="px-5 py-3">Organization</th>
                 <th className="px-5 py-3">Plan</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3 text-right">Wallet Balance</th>
+                <th className="px-5 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -136,9 +155,26 @@ export default function SuperAdminPage() {
                     <p className="font-bold text-brand-950">{org.name}</p>
                     <p className="font-mono text-xs text-slate-500">{org.slug}</p>
                   </td>
-                  <td className="px-5 py-3.5 text-xs uppercase font-semibold text-brand-700">{org.plan}</td>
+                  <td className="px-5 py-3.5 text-xs font-semibold uppercase text-brand-700">{org.plan}</td>
                   <td className="px-5 py-3.5"><StatusBadge status={org.status} /></td>
                   <td className="px-5 py-3.5 text-right font-bold text-brand-950">{formatCurrency(org.walletBalance)}</td>
+                  <td className="px-5 py-3.5 text-right">
+                    {org.slug !== 'speed-express-hq' ? (
+                      <button
+                        type="button"
+                        onClick={() => setToggleTarget(org)}
+                        className={`btn-secondary py-1.5 text-xs ${
+                          org.status === 'active'
+                            ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                            : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {org.status === 'active' ? 'Suspend' : 'Activate'}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-400">HQ</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -172,6 +208,32 @@ export default function SuperAdminPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        title={
+          toggleTarget?.status === 'active'
+            ? `Suspend ${toggleTarget.name}?`
+            : `Reactivate ${toggleTarget?.name ?? ''}?`
+        }
+        description={
+          toggleTarget?.status === 'active'
+            ? 'Members of this organization will be temporarily blocked from accessing their dashboard until reactivated.'
+            : 'Members will regain full access to their workspace and shipments immediately.'
+        }
+        confirmLabel={toggleTarget?.status === 'active' ? 'Suspend Org' : 'Activate Org'}
+        variant={toggleTarget?.status === 'active' ? 'danger' : 'primary'}
+        loading={statusMutation.isPending}
+        onConfirm={() => {
+          if (toggleTarget) {
+            statusMutation.mutate({
+              id: toggleTarget._id,
+              status: toggleTarget.status === 'active' ? 'suspended' : 'active',
+            });
+          }
+        }}
+        onClose={() => setToggleTarget(null)}
+      />
     </div>
   );
 }

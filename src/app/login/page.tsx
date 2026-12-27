@@ -2,16 +2,24 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { GoogleSignInButton } from '@/components/GoogleSignInButton';
+import { FieldError, RequiredMark } from '@/components/FieldError';
 import { api } from '@/lib/api';
+import {
+  hasErrors,
+  inputErrorClass,
+  isValidEmail,
+  isValidPhone,
+  type FieldErrors,
+} from '@/lib/validation';
 import { useAuthStore, type ActiveOrg, type AuthUser, type MembershipItem } from '@/store/authStore';
 
+const IS_DEV = process.env.NEXT_PUBLIC_APP_ENV === 'development';
+
 export default function LoginPage() {
-  const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
 
   const [mode, setMode] = useState<'password' | 'otp'>('password');
@@ -24,9 +32,22 @@ export default function LoginPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [devOtpHint, setDevOtpHint] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors<'email' | 'password' | 'phone' | 'otp'>>({});
+
+  const clearError = (field: 'email' | 'password' | 'phone' | 'otp') => {
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: typeof errors = {};
+    if (!email.trim()) nextErrors.email = 'Work email is required';
+    else if (!isValidEmail(email)) nextErrors.email = 'Enter a valid email address';
+    if (!password) nextErrors.password = 'Password is required';
+
+    setErrors(nextErrors);
+    if (hasErrors(nextErrors)) return;
+
     setSubmitting(true);
     try {
       const res = await api.post<{
@@ -34,11 +55,10 @@ export default function LoginPage() {
         activeOrganization: ActiveOrg;
         memberships: MembershipItem[];
         sessionToken?: string;
-      }>('/auth/login', { email, password });
+      }>('/auth/login', { email: email.trim(), password });
       setSession(res.data);
       toast.success(`Welcome back, ${res.data.user.name}!`);
-      const target = res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard';
-      window.location.assign(target);
+      window.location.assign(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
       return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');
@@ -47,14 +67,19 @@ export default function LoginPage() {
   };
 
   const handleSendOtp = async () => {
-    if (phone.trim().length < 10) {
-      toast.error('Please enter a valid 10-digit mobile number');
+    if (!phone.trim()) {
+      setErrors((prev) => ({ ...prev, phone: 'Mobile number is required' }));
       return;
     }
+    if (!isValidPhone(phone)) {
+      setErrors((prev) => ({ ...prev, phone: 'Enter a valid 10-digit Indian mobile number' }));
+      return;
+    }
+    clearError('phone');
     setSubmitting(true);
     try {
       const res = await api.post<{ message: string; devOtp?: string }>('/auth/send-otp', {
-        contact: phone,
+        contact: phone.trim(),
         channel: 'sms',
         purpose: 'login',
       });
@@ -70,6 +95,15 @@ export default function LoginPage() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: typeof errors = {};
+    if (!phone.trim()) nextErrors.phone = 'Mobile number is required';
+    else if (!isValidPhone(phone)) nextErrors.phone = 'Enter a valid 10-digit Indian mobile number';
+    if (!otp.trim()) nextErrors.otp = 'Enter the 6-digit OTP';
+    else if (!/^\d{6}$/.test(otp)) nextErrors.otp = 'OTP must be exactly 6 digits';
+
+    setErrors(nextErrors);
+    if (hasErrors(nextErrors)) return;
+
     setSubmitting(true);
     try {
       const res = await api.post<{
@@ -78,7 +112,7 @@ export default function LoginPage() {
         memberships: MembershipItem[];
         sessionToken?: string;
       }>('/auth/verify-otp', {
-        contact: phone,
+        contact: phone.trim(),
         channel: 'sms',
         purpose: 'login',
         otp,
@@ -91,6 +125,13 @@ export default function LoginPage() {
       toast.error(err instanceof Error ? err.message : 'Invalid OTP');
       setSubmitting(false);
     }
+  };
+
+  const quickFill = (demoEmail: string, demoPassword: string) => {
+    setMode('password');
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    setErrors({});
   };
 
   return (
@@ -150,7 +191,10 @@ export default function LoginPage() {
             <div className="grid grid-cols-2 rounded-xl bg-brand-50 p-1">
               <button
                 type="button"
-                onClick={() => setMode('password')}
+                onClick={() => {
+                  setMode('password');
+                  setErrors({});
+                }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'password'
                     ? 'bg-white text-brand-900 shadow-sm'
@@ -161,7 +205,10 @@ export default function LoginPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setMode('otp')}
+                onClick={() => {
+                  setMode('otp');
+                  setErrors({});
+                }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'otp'
                     ? 'bg-white text-brand-900 shadow-sm'
@@ -173,25 +220,34 @@ export default function LoginPage() {
             </div>
 
             {mode === 'password' ? (
-              <form onSubmit={handlePasswordLogin} className="mt-6 space-y-4">
+              <form noValidate onSubmit={handlePasswordLogin} className="mt-6 space-y-4">
                 <div>
-                  <label className="label-text">Work Email</label>
+                  <label htmlFor="login-email" className="label-text">
+                    Work Email <RequiredMark />
+                  </label>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
+                      id="login-email"
                       type="email"
-                      required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearError('email');
+                      }}
                       placeholder="you@company.in"
-                      className="input-field pl-10"
+                      className={`input-field pl-10 ${inputErrorClass(errors.email)}`}
                     />
                   </div>
+                  <FieldError message={errors.email} />
                 </div>
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                      Password
+                    <label
+                      htmlFor="login-password"
+                      className="text-xs font-semibold uppercase tracking-wide text-slate-600"
+                    >
+                      Password <RequiredMark />
                     </label>
                     <Link
                       href="/forgot-password"
@@ -203,21 +259,26 @@ export default function LoginPage() {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
+                      id="login-password"
                       type={showPwd ? 'text' : 'password'}
-                      required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearError('password');
+                      }}
                       placeholder="••••••••"
-                      className="input-field pl-10 pr-10"
+                      className={`input-field pl-10 pr-10 ${inputErrorClass(errors.password)}`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPwd((v) => !v)}
+                      aria-label={showPwd ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
                     >
                       {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <FieldError message={errors.password} />
                 </div>
                 <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
                   {submitting ? 'Signing in…' : 'Sign In'}
@@ -225,17 +286,22 @@ export default function LoginPage() {
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
+              <form noValidate onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
                 <div>
-                  <label className="label-text">Mobile Number</label>
+                  <label htmlFor="login-phone" className="label-text">
+                    Mobile Number <RequiredMark />
+                  </label>
                   <div className="flex gap-2">
                     <input
+                      id="login-phone"
                       type="tel"
-                      required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearError('phone');
+                      }}
                       placeholder="9876543210"
-                      className="input-field"
+                      className={`input-field ${inputErrorClass(errors.phone)}`}
                     />
                     <button
                       type="button"
@@ -246,6 +312,7 @@ export default function LoginPage() {
                       {otpSent ? 'Resend' : 'Send OTP'}
                     </button>
                   </div>
+                  <FieldError message={errors.phone} />
                 </div>
 
                 {devOtpHint && (
@@ -255,23 +322,25 @@ export default function LoginPage() {
                 )}
 
                 <div>
-                  <label className="label-text">6-Digit OTP</label>
+                  <label htmlFor="login-otp" className="label-text">
+                    6-Digit OTP <RequiredMark />
+                  </label>
                   <input
+                    id="login-otp"
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    required
                     value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setOtp(e.target.value.replace(/\D/g, ''));
+                      clearError('otp');
+                    }}
                     placeholder="••••••"
-                    className="input-field text-center font-mono text-lg tracking-[0.4em]"
+                    className={`input-field text-center font-mono text-lg tracking-[0.4em] ${inputErrorClass(errors.otp)}`}
                   />
+                  <FieldError message={errors.otp} />
                 </div>
-                <button
-                  type="submit"
-                  disabled={submitting || otp.length !== 6}
-                  className="btn-primary w-full py-3"
-                >
+                <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
                   {submitting ? 'Verifying…' : 'Verify & Sign In'}
                 </button>
               </form>
@@ -285,10 +354,35 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <p className="mt-4 text-center text-xs text-slate-400">
-            Demo Seller: <span className="font-mono">seller@speedxpress.in</span> /{' '}
-            <span className="font-mono">SpeedSeller@2026</span>
-          </p>
+          {IS_DEV && (
+            <div className="mt-4 rounded-2xl border border-brand-200/80 bg-white p-3.5 text-xs shadow-sm">
+              <p className="mb-2 font-bold uppercase tracking-wider text-brand-700">
+                Dev Quick Fill
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => quickFill('seller@speedxpress.in', 'SpeedSeller@2026')}
+                  className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-left transition hover:bg-brand-100"
+                >
+                  <p className="font-bold text-brand-950">Seller Account</p>
+                  <p className="truncate font-mono text-[10px] text-slate-600">
+                    seller@speedxpress.in
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => quickFill('admin@speedxpress.in', 'SpeedAdmin@2026')}
+                  className="rounded-xl border border-brand-200 bg-brand-950 px-3 py-2 text-left text-white transition hover:bg-brand-900"
+                >
+                  <p className="font-bold text-cyanbrand-400">Super Admin</p>
+                  <p className="truncate font-mono text-[10px] text-brand-200">
+                    admin@speedxpress.in
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

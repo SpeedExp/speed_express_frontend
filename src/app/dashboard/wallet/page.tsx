@@ -6,6 +6,9 @@ import { toast } from 'sonner';
 import { ArrowDownLeft, ArrowUpRight, FileText, Plus, ShieldCheck, Wallet } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { FieldError, RequiredMark } from '@/components/FieldError';
+import { inputErrorClass } from '@/lib/validation';
 import { formatCurrency, formatDate, formatDateTime, formatStatusLabel } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 
@@ -41,7 +44,9 @@ export default function WalletPage() {
   const qc = useQueryClient();
   const fetchMe = useAuthStore((s) => s.fetchMe);
   const [amount, setAmount] = useState('2000');
+  const [amountError, setAmountError] = useState('');
   const [method, setMethod] = useState<'upi' | 'card' | 'netbanking'>('upi');
+  const [confirmRecharge, setConfirmRecharge] = useState(false);
 
   const { data: summary } = useQuery({
     queryKey: ['wallet-summary'],
@@ -66,7 +71,8 @@ export default function WalletPage() {
         idempotencyKey: `ui-recharge-${Date.now()}`,
       }),
     onSuccess: () => {
-      toast.success(`₹${amount} added to your Speed Express wallet!`);
+      toast.success(`${formatCurrency(Number(amount))} added to your Speed Express wallet!`);
+      setConfirmRecharge(false);
       qc.invalidateQueries({ queryKey: ['wallet-summary'] });
       qc.invalidateQueries({ queryKey: ['wallet-transactions'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -74,6 +80,24 @@ export default function WalletPage() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Recharge failed'),
   });
+
+  const openRechargeConfirm = () => {
+    const numeric = Number(amount);
+    if (!amount.trim() || Number.isNaN(numeric)) {
+      setAmountError('Recharge amount is required');
+      return;
+    }
+    if (numeric < 100) {
+      setAmountError('Minimum recharge amount is ₹100');
+      return;
+    }
+    if (numeric > 500000) {
+      setAmountError('Maximum single recharge is ₹5,00,000');
+      return;
+    }
+    setAmountError('');
+    setConfirmRecharge(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -118,23 +142,33 @@ export default function WalletPage() {
       {/* Quick Recharge */}
       <div className="surface-card p-6">
         <h3 className="text-base font-bold text-brand-950">Quick Wallet Recharge (Sandbox)</h3>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start">
           <div className="flex-1">
-            <label className="label-text">Amount (₹)</label>
+            <label className="label-text">
+              Amount (₹) <RequiredMark />
+            </label>
             <input
               type="number"
               min={100}
-              className="input-field"
+              max={500000}
+              className={`input-field ${inputErrorClass(amountError)}`}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                if (amountError) setAmountError('');
+              }}
             />
+            <FieldError message={amountError} />
           </div>
-          <div className="flex gap-1.5">
+          <div className="sm:pt-6 flex gap-1.5">
             {['1000', '2500', '5000'].map((preset) => (
               <button
                 key={preset}
                 type="button"
-                onClick={() => setAmount(preset)}
+                onClick={() => {
+                  setAmount(preset);
+                  setAmountError('');
+                }}
                 className="btn-secondary px-3 py-2.5 text-xs"
               >
                 +₹{preset}
@@ -153,14 +187,16 @@ export default function WalletPage() {
               <option value="netbanking">Net Banking</option>
             </select>
           </div>
-          <button
-            type="button"
-            disabled={rechargeMutation.isPending}
-            onClick={() => rechargeMutation.mutate()}
-            className="btn-primary py-2.5"
-          >
-            <Plus className="h-4 w-4" /> Add Money
-          </button>
+          <div className="sm:pt-6">
+            <button
+              type="button"
+              disabled={rechargeMutation.isPending}
+              onClick={openRechargeConfirm}
+              className="btn-primary w-full py-2.5 sm:w-auto"
+            >
+              <Plus className="h-4 w-4" /> Add Money
+            </button>
+          </div>
         </div>
       </div>
 
@@ -247,6 +283,17 @@ export default function WalletPage() {
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmRecharge}
+        title="Confirm wallet recharge"
+        description={`Add ${formatCurrency(Number(amount || 0))} to your Speed Express wallet via ${method.toUpperCase()}? (Sandbox ledger entry)`}
+        confirmLabel="Confirm Recharge"
+        variant="primary"
+        loading={rechargeMutation.isPending}
+        onConfirm={() => rechargeMutation.mutate()}
+        onClose={() => setConfirmRecharge(false)}
+      />
     </div>
   );
 }

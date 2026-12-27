@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { formatDateTime } from '@/lib/utils';
 
 interface NdrItem {
@@ -21,6 +22,7 @@ interface NdrItem {
 
 export default function NdrPage() {
   const qc = useQueryClient();
+  const [pendingAction, setPendingAction] = useState<{ item: NdrItem; action: 'reattempt' | 'rto' } | null>(null);
 
   const { data: items, isLoading } = useQuery({
     queryKey: ['ndr'],
@@ -37,6 +39,7 @@ export default function NdrPage() {
       toast.success(
         vars.action === 'reattempt' ? 'Reattempt scheduled with courier!' : 'RTO initiated.',
       );
+      setPendingAction(null);
       qc.invalidateQueries({ queryKey: ['ndr'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -77,16 +80,14 @@ export default function NdrPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={actionMutation.isPending}
-                  onClick={() => actionMutation.mutate({ id: n._id, action: 'reattempt' })}
+                  onClick={() => setPendingAction({ item: n, action: 'reattempt' })}
                   className="btn-primary py-2 text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> Reattempt Delivery
                 </button>
                 <button
                   type="button"
-                  disabled={actionMutation.isPending}
-                  onClick={() => actionMutation.mutate({ id: n._id, action: 'rto' })}
+                  onClick={() => setPendingAction({ item: n, action: 'rto' })}
                   className="btn-secondary border-rose-200 py-2 text-xs text-rose-700 hover:bg-rose-50"
                 >
                   <RotateCcw className="h-3.5 w-3.5" /> Initiate RTO
@@ -101,6 +102,29 @@ export default function NdrPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.action === 'rto'
+            ? `Initiate RTO for ${pendingAction.item.awb}?`
+            : `Schedule reattempt for ${pendingAction?.item.awb ?? ''}?`
+        }
+        description={
+          pendingAction?.action === 'rto'
+            ? 'The courier will stop further delivery attempts and return this parcel back to your pickup warehouse.'
+            : 'The courier partner will attempt delivery again during the next business slot.'
+        }
+        confirmLabel={pendingAction?.action === 'rto' ? 'Confirm RTO' : 'Schedule Reattempt'}
+        variant={pendingAction?.action === 'rto' ? 'danger' : 'primary'}
+        loading={actionMutation.isPending}
+        onConfirm={() => {
+          if (pendingAction) {
+            actionMutation.mutate({ id: pendingAction.item._id, action: pendingAction.action });
+          }
+        }}
+        onClose={() => setPendingAction(null)}
+      />
     </div>
   );
 }

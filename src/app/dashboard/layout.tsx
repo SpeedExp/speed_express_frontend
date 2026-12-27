@@ -18,6 +18,7 @@ import {
   Search,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { cn, formatCurrency, formatStatusLabel } from '@/lib/utils';
 
@@ -36,6 +37,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, activeOrganization, initialized, loading, fetchMe, logout } = useAuthStore();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     if (!initialized) {
@@ -66,8 +69,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(href);
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     await logout();
-    router.replace('/login');
+    window.location.assign('/login');
   };
 
   return (
@@ -151,7 +155,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setConfirmLogout(true)}
               title="Sign out"
               className="rounded-lg p-2 text-brand-200 transition hover:bg-white/10 hover:text-rose-300"
             >
@@ -198,6 +202,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Sign out of Speed Express?"
+        description="Your current session will be revoked on the server. You can sign back in anytime."
+        confirmLabel="Sign Out"
+        variant="warning"
+        loading={loggingOut}
+        onConfirm={handleLogout}
+        onClose={() => setConfirmLogout(false)}
+      />
     </div>
   );
 }

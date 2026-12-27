@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { Calculator, CheckCircle2, Plane, Truck, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
+import { FieldError, RequiredMark } from '@/components/FieldError';
+import { hasErrors, inputErrorClass, isValidPincode, type FieldErrors } from '@/lib/validation';
 import { formatCurrency, formatDate, formatWeight } from '@/lib/utils';
 
 interface RateQuote {
@@ -34,6 +36,7 @@ export default function RateCalculatorPage() {
     paymentMode: 'prepaid' as 'prepaid' | 'cod',
     declaredValue: '1500',
   });
+  const [errors, setErrors] = useState<FieldErrors<keyof typeof form>>({});
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{
     rates: RateQuote[];
@@ -41,8 +44,28 @@ export default function RateCalculatorPage() {
     cached: boolean;
   } | null>(null);
 
+  const updateField = (field: keyof typeof form, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
   const handleCalculate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const next: FieldErrors<keyof typeof form> = {};
+    if (!isValidPincode(form.pickupPincode)) next.pickupPincode = 'Enter a 6-digit pincode';
+    if (!isValidPincode(form.deliveryPincode)) next.deliveryPincode = 'Enter a 6-digit pincode';
+    if (!Number(form.weightGrams) || Number(form.weightGrams) < 50) next.weightGrams = 'Min 50 grams';
+    if (!Number(form.lengthCm) || Number(form.lengthCm) < 1) next.lengthCm = 'Min 1 cm';
+    if (!Number(form.breadthCm) || Number(form.breadthCm) < 1) next.breadthCm = 'Min 1 cm';
+    if (!Number(form.heightCm) || Number(form.heightCm) < 1) next.heightCm = 'Min 1 cm';
+    if (!Number(form.declaredValue) || Number(form.declaredValue) < 1) next.declaredValue = 'Min ₹1';
+
+    setErrors(next);
+    if (hasErrors(next)) {
+      toast.error('Please fix the highlighted fields');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.post<typeof result>('/couriers/rates', {
@@ -72,42 +95,107 @@ export default function RateCalculatorPage() {
         </p>
       </div>
 
-      <form onSubmit={handleCalculate} className="surface-card p-6">
+      <form noValidate onSubmit={handleCalculate} className="surface-card p-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="label-text">Pickup Pincode</label>
-            <input required maxLength={6} className="input-field" value={form.pickupPincode} onChange={(e) => setForm({ ...form, pickupPincode: e.target.value.replace(/\D/g, '') })} />
+            <label className="label-text">
+              Pickup Pincode <RequiredMark />
+            </label>
+            <input
+              maxLength={6}
+              className={`input-field ${inputErrorClass(errors.pickupPincode)}`}
+              value={form.pickupPincode}
+              onChange={(e) => updateField('pickupPincode', e.target.value.replace(/\D/g, ''))}
+            />
+            <FieldError message={errors.pickupPincode} />
           </div>
           <div>
-            <label className="label-text">Delivery Pincode</label>
-            <input required maxLength={6} className="input-field" value={form.deliveryPincode} onChange={(e) => setForm({ ...form, deliveryPincode: e.target.value.replace(/\D/g, '') })} />
+            <label className="label-text">
+              Delivery Pincode <RequiredMark />
+            </label>
+            <input
+              maxLength={6}
+              className={`input-field ${inputErrorClass(errors.deliveryPincode)}`}
+              value={form.deliveryPincode}
+              onChange={(e) => updateField('deliveryPincode', e.target.value.replace(/\D/g, ''))}
+            />
+            <FieldError message={errors.deliveryPincode} />
           </div>
           <div>
-            <label className="label-text">Dead Weight (grams)</label>
-            <input required type="number" min={50} className="input-field" value={form.weightGrams} onChange={(e) => setForm({ ...form, weightGrams: e.target.value })} />
+            <label className="label-text">
+              Dead Weight (grams) <RequiredMark />
+            </label>
+            <input
+              type="number"
+              min={50}
+              className={`input-field ${inputErrorClass(errors.weightGrams)}`}
+              value={form.weightGrams}
+              onChange={(e) => updateField('weightGrams', e.target.value)}
+            />
+            <FieldError message={errors.weightGrams} />
           </div>
           <div>
             <label className="label-text">Payment Mode</label>
-            <select className="input-field" value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value as 'prepaid' | 'cod' })}>
+            <select
+              className="input-field"
+              value={form.paymentMode}
+              onChange={(e) => updateField('paymentMode', e.target.value)}
+            >
               <option value="prepaid">Prepaid</option>
               <option value="cod">Cash on Delivery (COD)</option>
             </select>
           </div>
           <div>
-            <label className="label-text">Length (cm)</label>
-            <input required type="number" min={1} className="input-field" value={form.lengthCm} onChange={(e) => setForm({ ...form, lengthCm: e.target.value })} />
+            <label className="label-text">
+              Length (cm) <RequiredMark />
+            </label>
+            <input
+              type="number"
+              min={1}
+              className={`input-field ${inputErrorClass(errors.lengthCm)}`}
+              value={form.lengthCm}
+              onChange={(e) => updateField('lengthCm', e.target.value)}
+            />
+            <FieldError message={errors.lengthCm} />
           </div>
           <div>
-            <label className="label-text">Breadth (cm)</label>
-            <input required type="number" min={1} className="input-field" value={form.breadthCm} onChange={(e) => setForm({ ...form, breadthCm: e.target.value })} />
+            <label className="label-text">
+              Breadth (cm) <RequiredMark />
+            </label>
+            <input
+              type="number"
+              min={1}
+              className={`input-field ${inputErrorClass(errors.breadthCm)}`}
+              value={form.breadthCm}
+              onChange={(e) => updateField('breadthCm', e.target.value)}
+            />
+            <FieldError message={errors.breadthCm} />
           </div>
           <div>
-            <label className="label-text">Height (cm)</label>
-            <input required type="number" min={1} className="input-field" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} />
+            <label className="label-text">
+              Height (cm) <RequiredMark />
+            </label>
+            <input
+              type="number"
+              min={1}
+              className={`input-field ${inputErrorClass(errors.heightCm)}`}
+              value={form.heightCm}
+              onChange={(e) => updateField('heightCm', e.target.value)}
+            />
+            <FieldError message={errors.heightCm} />
           </div>
           <div>
-            <label className="label-text">Shipment Value (₹)</label>
-            <input required type="number" min={1} className="input-field" value={form.declaredValue} onChange={(e) => setForm({ ...form, declaredValue: e.target.value })} />
+            <label className="label-text">
+              Shipment Value (₹) <RequiredMark />
+            </label>
+            <input
+              type="number"
+              min={1}
+              className={`input-field ${inputErrorClass(errors.declaredValue)}`}
+              value={form.declaredValue}
+              onChange={(e) => updateField('declaredValue', e.target.value)}
+            />
+            <FieldError message={errors.declaredValue} />
           </div>
         </div>
         <div className="mt-5 flex justify-end">

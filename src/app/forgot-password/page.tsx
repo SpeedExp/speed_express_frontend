@@ -5,18 +5,32 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { FieldError, RequiredMark } from '@/components/FieldError';
 import { api } from '@/lib/api';
+import { inputErrorClass, isValidEmail } from '@/lib/validation';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email.trim()) {
+      setEmailError('Work email is required');
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setEmailError('Enter a valid email address');
+      return;
+    }
+    setEmailError('');
     setLoading(true);
     try {
-      const res = await api.post<{ message: string }>('/auth/forgot-password', { email });
+      const res = await api.post<{ message: string }>('/auth/forgot-password', {
+        email: email.trim(),
+      });
       toast.success(res.data.message);
       setSent(true);
     } catch (err) {
@@ -42,20 +56,25 @@ export default function ForgotPasswordPage() {
             If an account exists for <strong>{email}</strong>, a password reset link has been queued.
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
-              <label className="label-text">Work Email</label>
+              <label className="label-text">
+                Work Email <RequiredMark />
+              </label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                 <input
                   type="email"
-                  required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError('');
+                  }}
                   placeholder="you@company.in"
-                  className="input-field pl-10"
+                  className={`input-field pl-10 ${inputErrorClass(emailError)}`}
                 />
               </div>
+              <FieldError message={emailError} />
             </div>
             <button type="submit" disabled={loading} className="btn-primary w-full py-3">
               {loading ? 'Sending…' : 'Send Reset Link'}

@@ -6,20 +6,33 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { FieldError, RequiredMark } from '@/components/FieldError';
 import { api } from '@/lib/api';
+import { hasErrors, inputErrorClass, validateStrongPassword, type FieldErrors } from '@/lib/validation';
 
 function ResetPasswordForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [token, setToken] = useState(params.get('token') || '');
   const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<FieldErrors<'token' | 'password'>>({});
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: FieldErrors<'token' | 'password'> = {};
+    if (!token.trim()) nextErrors.token = 'Reset token is required';
+    const pwdErr = validateStrongPassword(password);
+    if (pwdErr) nextErrors.password = pwdErr;
+    setErrors(nextErrors);
+    if (hasErrors(nextErrors)) return;
+
     setLoading(true);
     try {
-      const res = await api.post<{ message: string }>('/auth/reset-password', { token, password });
+      const res = await api.post<{ message: string }>('/auth/reset-password', {
+        token: token.trim(),
+        password,
+      });
       toast.success(res.data.message);
       router.push('/login');
     } catch (err) {
@@ -36,31 +49,40 @@ function ResetPasswordForm() {
         All active sessions will be revoked after your password is changed.
       </p>
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="label-text">Reset Token</label>
+          <label className="label-text">
+            Reset Token <RequiredMark />
+          </label>
           <input
-            required
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => {
+              setToken(e.target.value);
+              if (errors.token) setErrors((p) => ({ ...p, token: undefined }));
+            }}
             placeholder="Paste reset token from email"
-            className="input-field font-mono text-xs"
+            className={`input-field font-mono text-xs ${inputErrorClass(errors.token)}`}
           />
+          <FieldError message={errors.token} />
         </div>
         <div>
-          <label className="label-text">New Password</label>
+          <label className="label-text">
+            New Password <RequiredMark />
+          </label>
           <div className="relative">
             <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <input
               type="password"
-              required
-              minLength={8}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((p) => ({ ...p, password: undefined }));
+              }}
               placeholder="Min 8 chars, 1 uppercase & 1 number"
-              className="input-field pl-10"
+              className={`input-field pl-10 ${inputErrorClass(errors.password)}`}
             />
           </div>
+          <FieldError message={errors.password} />
         </div>
         <button type="submit" disabled={loading} className="btn-primary w-full py-3">
           {loading ? 'Updating…' : 'Update Password'}
