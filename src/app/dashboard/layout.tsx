@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Truck,
+  UserCircle2,
   Users,
   Wallet,
   X,
@@ -96,9 +97,10 @@ const SELLER_GROUPS: NavGroup[] = [
   {
     id: 'seller-account',
     title: 'Billing & Settings',
-    badge: '2',
+    badge: '3',
     accent: 'slate',
     items: [
+      { href: '/dashboard/profile', label: 'My Profile & Billing', icon: UserCircle2 },
       { href: '/dashboard/wallet', label: 'Wallet & Billing', icon: Wallet },
       { href: '/dashboard/settings', label: 'Settings & Team', icon: Settings },
     ],
@@ -280,6 +282,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="accordion-inner">
               <div className="mt-1.5 space-y-0.5 rounded-xl border border-white/10 bg-[#0c2146] p-1.5 text-xs shadow-xl">
                 <Link
+                  href="/dashboard/profile"
+                  onClick={() => {
+                    setWorkspaceMenuOpen(false);
+                    setDrawerOpen(false);
+                  }}
+                  className="flex items-center justify-between rounded-lg px-2.5 py-2 font-medium text-brand-100 transition hover:bg-white/10 hover:text-white"
+                >
+                  <span className="flex items-center gap-2">
+                    <UserCircle2 className="h-3.5 w-3.5 text-cyanbrand-400" /> My Profile &amp; Billing
+                  </span>
+                </Link>
+                <Link
                   href="/dashboard/settings"
                   onClick={() => {
                     setWorkspaceMenuOpen(false);
@@ -424,7 +438,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Pinned User Footer */}
         <div className="shrink-0 border-t border-white/[0.08] bg-[#050e1f]/90 p-3">
           <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] px-2.5 py-2">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/dashboard/profile"
+              onClick={() => setDrawerOpen(false)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition hover:bg-white/[0.06]"
+            >
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-cyanbrand-500 text-xs font-extrabold text-white shadow-sm">
                 {initials}
               </div>
@@ -432,7 +450,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <p className="truncate text-xs font-bold text-white">{user.name}</p>
                 <p className="truncate text-[10px] text-brand-300">{user.email}</p>
               </div>
-            </div>
+            </Link>
             <button
               type="button"
               onClick={() => setConfirmLogout(true)}
