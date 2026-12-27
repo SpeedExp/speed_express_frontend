@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowRight, Building2, CheckCircle2, Lock, Mail, Phone, User } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { api } from '@/lib/api';
 import { useAuthStore, type ActiveOrg, type AuthUser, type MembershipItem } from '@/store/authStore';
 
@@ -85,7 +86,18 @@ export default function RegisterPage() {
               Start managing orders, AWBs, and tracking with Speed Express.
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <div className="mt-6">
+              <GoogleSignInButton mode="signup" />
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  or register with email
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="label-text">Full Name</label>
                 <div className="relative">

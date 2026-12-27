@@ -40,11 +40,20 @@ export async function apiRequest<T>(
     }
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      `Cannot reach the Speed Express API at ${API_BASE_URL}. Make sure the backend server is running.`,
+    );
+  }
 
   const payload = (await res.json().catch(() => null)) as ApiResponse<T> | null;
 

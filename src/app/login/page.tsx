@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { api } from '@/lib/api';
 import { useAuthStore, type ActiveOrg, type AuthUser, type MembershipItem } from '@/store/authStore';
 
@@ -133,8 +134,19 @@ export default function LoginPage() {
               Access your seller workspace or platform admin panel.
             </p>
 
+            <div className="mt-6">
+              <GoogleSignInButton mode="signin" />
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  or continue with
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+            </div>
+
             {/* Tabs */}
-            <div className="mt-6 grid grid-cols-2 rounded-xl bg-brand-50 p-1">
+            <div className="grid grid-cols-2 rounded-xl bg-brand-50 p-1">
               <button
                 type="button"
                 onClick={() => setMode('password')}
