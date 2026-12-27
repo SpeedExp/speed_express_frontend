@@ -81,6 +81,13 @@ export default function OrdersPage() {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
+  const { data: pickups } = useQuery({
+    queryKey: ['pickup-addresses'],
+    queryFn: async () =>
+      (await api.get<{ items: Array<{ pincode: string; isDefault: boolean }> }>('/organizations/pickup-addresses'))
+        .data.items,
+  });
+
   const { data: orders, isLoading } = useQuery({
     queryKey: ['orders', search],
     queryFn: async () => {
@@ -170,8 +177,10 @@ export default function OrdersPage() {
     setQuotes([]);
     setLoadingRates(true);
     try {
+      const defaultPickupPin =
+        pickups?.find((p) => p.isDefault)?.pincode || pickups?.[0]?.pincode || '400072';
       const res = await api.post<{ rates: RateQuote[] }>('/couriers/rates', {
-        pickupPincode: '400053',
+        pickupPincode: defaultPickupPin,
         deliveryPincode: order.customer.pincode,
         weightGrams: order.packageDetails.weightGrams,
         lengthCm: order.packageDetails.lengthCm,

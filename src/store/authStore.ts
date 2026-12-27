@@ -11,6 +11,7 @@ export interface AuthUser {
   isSuperAdmin: boolean;
   emailVerified: boolean;
   phoneVerified: boolean;
+  hasPassword?: boolean;
   status: string;
 }
 

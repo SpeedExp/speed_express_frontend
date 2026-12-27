@@ -259,10 +259,12 @@ export default function ProfilePage() {
     saveBillingMutation.mutate();
   };
 
+  const needsCurrentPassword = user?.hasPassword !== false;
+
   const submitPassword = (e: React.FormEvent) => {
     e.preventDefault();
     const errs: FieldErrors<keyof typeof pwd> = {};
-    if (!pwd.currentPassword) errs.currentPassword = 'Enter your current password';
+    if (needsCurrentPassword && !pwd.currentPassword) errs.currentPassword = 'Enter your current password';
     const strongErr = validateStrongPassword(pwd.newPassword);
     if (strongErr) errs.newPassword = strongErr;
     if (pwd.confirmPassword !== pwd.newPassword) errs.confirmPassword = 'Passwords do not match';
@@ -381,21 +383,23 @@ export default function ProfilePage() {
             </div>
           </div>
           <div className="space-y-4">
-            <div>
-              <label className="label-text">
-                Current Password <RequiredMark />
-              </label>
-              <input
-                type="password"
-                className={`input-field ${inputErrorClass(pwdErrors.currentPassword)}`}
-                value={pwd.currentPassword}
-                onChange={(e) => {
-                  setPwd({ ...pwd, currentPassword: e.target.value });
-                  setPwdErrors((p) => ({ ...p, currentPassword: undefined }));
-                }}
-              />
-              <FieldError message={pwdErrors.currentPassword} />
-            </div>
+            {needsCurrentPassword && (
+              <div>
+                <label className="label-text">
+                  Current Password <RequiredMark />
+                </label>
+                <input
+                  type="password"
+                  className={`input-field ${inputErrorClass(pwdErrors.currentPassword)}`}
+                  value={pwd.currentPassword}
+                  onChange={(e) => {
+                    setPwd({ ...pwd, currentPassword: e.target.value });
+                    setPwdErrors((p) => ({ ...p, currentPassword: undefined }));
+                  }}
+                />
+                <FieldError message={pwdErrors.currentPassword} />
+              </div>
+            )}
             <div>
               <label className="label-text">
                 New Password <RequiredMark />
