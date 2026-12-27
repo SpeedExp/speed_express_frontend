@@ -35,10 +35,10 @@ export default function RegisterPage() {
       }>('/auth/register', form);
       setSession(res.data);
       toast.success('Workspace created! Welcome to Speed Express.');
-      router.push('/dashboard');
+      window.location.assign('/dashboard');
+      return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Registration failed');
-    } finally {
       setSubmitting(false);
     }
   };

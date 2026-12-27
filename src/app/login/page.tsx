@@ -37,10 +37,11 @@ export default function LoginPage() {
       }>('/auth/login', { email, password });
       setSession(res.data);
       toast.success(`Welcome back, ${res.data.user.name}!`);
-      router.push(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
+      const target = res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard';
+      window.location.assign(target);
+      return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');
-    } finally {
       setSubmitting(false);
     }
   };
@@ -84,10 +85,10 @@ export default function LoginPage() {
       });
       setSession(res.data);
       toast.success(`Welcome back, ${res.data.user.name}!`);
-      router.push('/dashboard');
+      window.location.assign('/dashboard');
+      return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Invalid OTP');
-    } finally {
       setSubmitting(false);
     }
   };

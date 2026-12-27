@@ -60,10 +60,10 @@ export function GoogleSignInButton({ mode = 'signin' }: GoogleSignInButtonProps)
         }>('/auth/google', { credential: response.credential });
         setSession(res.data);
         toast.success(`Welcome, ${res.data.user.name}!`);
-        router.push(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
+        window.location.assign(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
+        return;
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Google sign-in failed');
-      } finally {
         setBusy(false);
       }
     };
