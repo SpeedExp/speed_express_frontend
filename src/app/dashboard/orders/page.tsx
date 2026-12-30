@@ -54,6 +54,8 @@ interface BarcodeAvailItem {
   courierCategory: 'by_road' | 'by_air' | 'premium';
   shipmentType: 'document' | '1_5_kg' | '1_kg';
   available: number;
+  sharedAvailable?: number;
+  byCourier?: Record<string, number>;
 }
 
 const INITIAL_FORM = {
@@ -99,13 +101,28 @@ export default function OrdersPage() {
         .data.items,
   });
 
-  const { data: barcodeAvailability } = useQuery({
+  const { data: barcodeAvailability, refetch: refetchBarcodes } = useQuery({
     queryKey: ['barcode-availability'],
     queryFn: async () => (await api.get<{ items: BarcodeAvailItem[] }>('/couriers/barcode-availability')).data.items,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
-  const getAvailableCount = (cat: 'by_road' | 'by_air' | 'premium', type: 'document' | '1_5_kg' | '1_kg') =>
-    barcodeAvailability?.find((b) => b.courierCategory === cat && b.shipmentType === type)?.available ?? 0;
+  const getAvailableCount = (
+    cat: 'by_road' | 'by_air' | 'premium',
+    type: 'document' | '1_5_kg' | '1_kg',
+    courierCode?: string,
+  ) => {
+    const bucket = barcodeAvailability?.find(
+      (b) => b.courierCategory === cat && b.shipmentType === type,
+    );
+    if (!bucket) return 0;
+    if (courierCode && bucket.byCourier !== undefined) {
+      const code = courierCode.toLowerCase();
+      return (bucket.byCourier[code] ?? 0) + (bucket.sharedAvailable ?? 0);
+    }
+    return bucket.available ?? 0;
+  };
 
   const { data: orders, isLoading } = useQuery({
     queryKey: ['orders', search],
@@ -198,6 +215,7 @@ export default function OrdersPage() {
     setSelectedShipmentType(charged <= 500 ? 'document' : charged <= 1000 ? '1_kg' : '1_5_kg');
     setQuotes([]);
     setLoadingRates(true);
+    refetchBarcodes();
     try {
       const defaultPickupPin =
         pickups?.find((p) => p.isDefault)?.pincode || pickups?.[0]?.pincode || '400072';
@@ -637,9 +655,12 @@ export default function OrdersPage() {
                       (!q.availableShipmentTypes || q.availableShipmentTypes.includes(selectedShipmentType)),
                   )
                   .map((q) => {
-                    const outOfStock =
-                      q.useBarcodeInventory !== false &&
-                      getAvailableCount(selectedCategory, selectedShipmentType) === 0;
+                    const courierStock = getAvailableCount(
+                      selectedCategory,
+                      selectedShipmentType,
+                      q.courierCode,
+                    );
+                    const outOfStock = q.useBarcodeInventory !== false && courierStock === 0;
                     return (
                       <div
                         key={q.courierCode}
@@ -653,7 +674,12 @@ export default function OrdersPage() {
                             </span>
                           </div>
                           <p className="mt-1 text-xs text-slate-500">
-                            Est. {q.estimatedDays} day(s) • Rating ★ {q.rating} • {q.features.join(' · ')}
+                            Est. {q.estimatedDays} day(s) • Rating ★ {q.rating} •{' '}
+                            {q.useBarcodeInventory !== false && (
+                              <span className={courierStock > 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-600'}>
+                                {courierStock} barcode{courierStock === 1 ? '' : 's'} left
+                              </span>
+                            )}
                           </p>
                         </div>
                         <div className="flex items-center justify-between gap-4 sm:justify-end">
