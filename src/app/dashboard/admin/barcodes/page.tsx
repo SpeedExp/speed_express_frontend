@@ -62,6 +62,8 @@ interface BarcodeRow {
   assignedOrderNumber?: string;
   assignedOrganizationId?: { name: string } | null;
   assignedAt?: string;
+  issueDate?: string | null;
+  expiryDate?: string | null;
   batchId?: string;
   notes?: string;
   createdAt: string;
@@ -397,12 +399,12 @@ export default function AdminBarcodesPage() {
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="bg-brand-50/70 text-xs font-semibold uppercase text-slate-500">
               <tr>
-                <th className="px-5 py-3">Barcode</th>
+                <th className="px-5 py-3">Consignment #</th>
                 <th className="px-5 py-3">Category / Type</th>
-                <th className="px-5 py-3">Courier Pool</th>
+                <th className="px-5 py-3">Issue / Expiry</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3">Assigned Order</th>
-                <th className="px-5 py-3">Batch / Date</th>
+                <th className="px-5 py-3">Batch</th>
                 <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -428,7 +430,10 @@ export default function AdminBarcodesPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 text-xs text-slate-600">
-                    {r.courierCode || 'Shared Pool'}
+                    <p>Issued: {r.issueDate ? r.issueDate.slice(0, 10) : '—'}</p>
+                    <p className={r.expiryDate && new Date(r.expiryDate) < new Date() ? 'font-bold text-rose-600' : 'text-slate-500'}>
+                      Exp: {r.expiryDate ? r.expiryDate.slice(0, 10) : 'No expiry'}
+                    </p>
                   </td>
                   <td className="px-5 py-3.5">
                     <StatusBadge status={r.status === 'available' ? 'active' : r.status === 'assigned' ? 'booked' : 'cancelled'} />
@@ -504,7 +509,7 @@ export default function AdminBarcodesPage() {
               <div>
                 <h3 className="text-lg font-extrabold text-brand-950">Import Barcodes via Excel</h3>
                 <p className="text-xs text-slate-500">
-                  Accepts .xlsx, .xls, or .csv. Duplicate &amp; invalid barcodes are automatically blocked.
+                  Accepts <strong>Consignment Numbers, Issue Date, Expiry Date</strong> (.xlsx, .xls, or .csv). Duplicates are blocked automatically.
                 </p>
               </div>
               <button type="button" onClick={() => setShowImport(false)} className="rounded-lg p-1 hover:bg-slate-100">
