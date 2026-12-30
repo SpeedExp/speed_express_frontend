@@ -1,0 +1,672 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  AlertTriangle,
+  Ban,
+  Barcode,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Plane,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  Truck,
+  Upload,
+  X,
+} from 'lucide-react';
+import { api, API_BASE_URL } from '@/lib/api';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { StatusBadge } from '@/components/StatusBadge';
+import { formatDateTime } from '@/lib/utils';
+
+type CourierCategory = 'by_road' | 'by_air' | 'premium';
+type ShipmentType = 'document' | '1_5_kg' | '1_kg';
+
+const CATEGORY_META: Record<CourierCategory, { label: string; icon: React.ComponentType<{ className?: string }>; badge: string }> = {
+  by_road: { label: 'By Road', icon: Truck, badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+  by_air: { label: 'By Air', icon: Plane, badge: 'bg-sky-50 text-sky-700 border-sky-200' },
+  premium: { label: 'Premium', icon: Sparkles, badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+};
+
+const TYPE_LABELS: Record<ShipmentType, string> = {
+  document: 'Document',
+  '1_5_kg': '1/5 KG',
+  '1_kg': '1 KG',
+};
+
+interface SummaryBucket {
+  courierCategory: CourierCategory;
+  categoryLabel: string;
+  shipmentType: ShipmentType;
+  shipmentTypeLabel: string;
+  total: number;
+  available: number;
+  assigned: number;
+  void: number;
+  remaining: number;
+  lowStock: boolean;
+}
+
+interface BarcodeRow {
+  _id: string;
+  barcode: string;
+  courierCategory: CourierCategory;
+  shipmentType: ShipmentType;
+  courierCode: string;
+  status: 'available' | 'assigned' | 'void';
+  assignedOrderNumber?: string;
+  assignedOrganizationId?: { name: string } | null;
+  assignedAt?: string;
+  batchId?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+interface ImportReport {
+  batchId: string;
+  totalRows: number;
+  importedCount: number;
+  duplicateInFileCount: number;
+  duplicateInDbCount: number;
+  invalidCount: number;
+  errors: Array<{ rowNumber: number; value: string; reason: string }>;
+}
+
+interface RateCardOption {
+  courierCode: string;
+  serviceName: string;
+  courierCategory: CourierCategory;
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (typeof window !== 'undefined') {
+    const token = window.sessionStorage.getItem('sx_token');
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export default function AdminBarcodesPage() {
+  const qc = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [catFilter, setCatFilter] = useState<string>('');
+  const [typeFilter, setTypeFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
+
+  const [showImport, setShowImport] = useState(false);
+  const [importCategory, setImportCategory] = useState<CourierCategory>('by_road');
+  const [importType, setImportType] = useState<ShipmentType>('document');
+  const [importCourier, setImportCourier] = useState('');
+  const [importNotes, setImportNotes] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<BarcodeRow | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{ row: BarcodeRow; next: 'available' | 'void' } | null>(null);
+
+  const { data: summary } = useQuery({
+    queryKey: ['admin-barcodes-summary'],
+    queryFn: async () =>
+      (await api.get<{ buckets: SummaryBucket[]; totals: { total: number; available: number; assigned: number; void: number; remaining: number } }>('/admin/barcodes/summary')).data,
+  });
+
+  const { data: rateCards } = useQuery({
+    queryKey: ['admin-rates'],
+    queryFn: async () => (await api.get<{ items: RateCardOption[] }>('/admin/rates')).data.items,
+  });
+
+  const { data: listRes, isLoading } = useQuery({
+    queryKey: ['admin-barcodes', catFilter, typeFilter, statusFilter, search],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (catFilter) qs.set('courierCategory', catFilter);
+      if (typeFilter) qs.set('shipmentType', typeFilter);
+      if (statusFilter) qs.set('status', statusFilter);
+      if (search) qs.set('search', search);
+      return api.get<BarcodeRow[]>(`/admin/barcodes?${qs.toString()}`);
+    },
+  });
+
+  const rows = listRes?.data ?? [];
+
+  const refreshAll = () => {
+    qc.invalidateQueries({ queryKey: ['admin-barcodes'] });
+    qc.invalidateQueries({ queryKey: ['admin-barcodes-summary'] });
+    qc.invalidateQueries({ queryKey: ['admin-rates'] });
+    qc.invalidateQueries({ queryKey: ['barcode-availability'] });
+  };
+
+  const handleDownload = async (endpoint: string, fallbackName: string) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        credentials: 'include',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Could not download Excel file');
+    }
+  };
+
+  const handleExport = () => {
+    const qs = new URLSearchParams();
+    if (catFilter) qs.set('courierCategory', catFilter);
+    if (typeFilter) qs.set('shipmentType', typeFilter);
+    if (statusFilter) qs.set('status', statusFilter);
+    const suffix = [catFilter, typeFilter].filter(Boolean).join('-') || 'all';
+    handleDownload(`/admin/barcodes/export?${qs.toString()}`, `speed-express-barcodes-${suffix}.xlsx`);
+  };
+
+  const handleImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      toast.error('Please select an Excel (.xlsx, .xls) or CSV (.csv) file');
+      return;
+    }
+
+    setUploading(true);
+    setImportReport(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('courierCategory', importCategory);
+      formData.append('shipmentType', importType);
+      formData.append('courierCode', importCourier);
+      formData.append('notes', importNotes);
+
+      const res = await fetch(`${API_BASE_URL}/admin/barcodes/import`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Import failed');
+      }
+
+      setImportReport(json.data as ImportReport);
+      refreshAll();
+      toast.success(`Imported ${json.data.importedCount} barcode(s) into ${CATEGORY_META[importCategory].label} → ${TYPE_LABELS[importType]}`);
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Excel import failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'available' | 'void' }) =>
+      api.patch(`/admin/barcodes/${id}/status`, { status }),
+    onSuccess: (_r, vars) => {
+      toast.success(vars.status === 'void' ? 'Barcode marked as void' : 'Barcode restored to available');
+      setStatusTarget(null);
+      refreshAll();
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to update status'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => api.del(`/admin/barcodes/${id}`),
+    onSuccess: () => {
+      toast.success('Barcode deleted');
+      setDeleteTarget(null);
+      refreshAll();
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to delete barcode'),
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-extrabold text-brand-950">
+            <Barcode className="h-5 w-5 text-brand-600" /> Courier Barcode Inventory
+          </h2>
+          <p className="text-xs text-slate-500">
+            Separate barcode pools for <strong>By Road</strong>, <strong>By Air</strong>, and{' '}
+            <strong>Premium</strong> across <strong>Document</strong>, <strong>1/5 KG</strong>, and{' '}
+            <strong>1 KG</strong> with atomic assignment.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => handleDownload('/admin/barcodes/template', 'speed-express-barcode-template.xlsx')}
+            className="btn-secondary text-xs"
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Template
+          </button>
+          <button type="button" onClick={handleExport} className="btn-secondary text-xs">
+            <Download className="h-4 w-4" /> Export Excel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setImportReport(null);
+              setShowImport(true);
+            }}
+            className="btn-primary text-xs"
+          >
+            <Upload className="h-4 w-4" /> Import Excel
+          </button>
+        </div>
+      </div>
+
+      {/* Overall Totals */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="surface-card p-4">
+          <p className="text-xs font-semibold text-slate-500">Total Barcodes</p>
+          <p className="mt-1 text-2xl font-extrabold text-brand-950">{summary?.totals.total ?? 0}</p>
+        </div>
+        <div className="surface-card p-4">
+          <p className="text-xs font-semibold text-slate-500">Available / Remaining</p>
+          <p className="mt-1 text-2xl font-extrabold text-emerald-600">{summary?.totals.available ?? 0}</p>
+        </div>
+        <div className="surface-card p-4">
+          <p className="text-xs font-semibold text-slate-500">Used (Assigned)</p>
+          <p className="mt-1 text-2xl font-extrabold text-brand-700">{summary?.totals.assigned ?? 0}</p>
+        </div>
+        <div className="surface-card p-4">
+          <p className="text-xs font-semibold text-slate-500">Voided</p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-500">{summary?.totals.void ?? 0}</p>
+        </div>
+      </div>
+
+      {/* 3 Category × 3 Shipment Type Isolated Inventory Matrix */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {(['by_road', 'by_air', 'premium'] as CourierCategory[]).map((cat) => {
+          const meta = CATEGORY_META[cat];
+          const Icon = meta.icon;
+          const catBuckets = summary?.buckets.filter((b) => b.courierCategory === cat) ?? [];
+
+          return (
+            <div key={cat} className="surface-card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-100 bg-brand-50/60 px-5 py-3.5">
+                <span className="flex items-center gap-2 text-sm font-extrabold text-brand-950">
+                  <Icon className="h-4 w-4 text-brand-600" /> {meta.label}
+                </span>
+                <span className="text-xs font-semibold text-brand-700">
+                  {catBuckets.reduce((sum, b) => sum + b.available, 0)} left
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {catBuckets.map((b) => {
+                  const isSelected = catFilter === b.courierCategory && typeFilter === b.shipmentType;
+                  return (
+                    <button
+                      key={`${b.courierCategory}-${b.shipmentType}`}
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) {
+                          setCatFilter('');
+                          setTypeFilter('');
+                        } else {
+                          setCatFilter(b.courierCategory);
+                          setTypeFilter(b.shipmentType);
+                        }
+                      }}
+                      className={`flex w-full items-center justify-between px-5 py-3 text-left transition ${
+                        isSelected ? 'bg-brand-50 ring-1 ring-inset ring-brand-300' : 'hover:bg-brand-50/40'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-sm font-bold text-brand-950">{b.shipmentTypeLabel}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Used: {b.assigned} • Total: {b.total}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            b.available === 0
+                              ? 'bg-rose-50 text-rose-700'
+                              : b.lowStock
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {b.lowStock && <AlertTriangle className="h-3 w-3" />}
+                          {b.available} avail
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
+      <div className="surface-card grid gap-3 p-4 sm:grid-cols-4">
+        <div className="relative">
+          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search barcode, order #, batch…"
+            className="input-field pl-10"
+          />
+        </div>
+        <select className="input-field" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+          <option value="">All Categories</option>
+          <option value="by_road">By Road</option>
+          <option value="by_air">By Air</option>
+          <option value="premium">Premium</option>
+        </select>
+        <select className="input-field" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+          <option value="">All Shipment Types</option>
+          <option value="document">Document</option>
+          <option value="1_5_kg">1/5 KG</option>
+          <option value="1_kg">1 KG</option>
+        </select>
+        <select className="input-field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="">All Statuses</option>
+          <option value="available">Available</option>
+          <option value="assigned">Used (Assigned)</option>
+          <option value="void">Void</option>
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="surface-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead className="bg-brand-50/70 text-xs font-semibold uppercase text-slate-500">
+              <tr>
+                <th className="px-5 py-3">Barcode</th>
+                <th className="px-5 py-3">Category / Type</th>
+                <th className="px-5 py-3">Courier Pool</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3">Assigned Order</th>
+                <th className="px-5 py-3">Batch / Date</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {isLoading && (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-slate-400">
+                    Loading barcode inventory…
+                  </td>
+                </tr>
+              )}
+              {rows.map((r) => (
+                <tr key={r._id} className="hover:bg-brand-50/30">
+                  <td className="px-5 py-3.5 font-mono text-xs font-bold text-brand-900">
+                    {r.barcode}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${CATEGORY_META[r.courierCategory].badge}`}>
+                      {CATEGORY_META[r.courierCategory].label}
+                    </span>
+                    <span className="ml-1.5 text-xs font-semibold text-slate-700">
+                      {TYPE_LABELS[r.shipmentType]}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-slate-600">
+                    {r.courierCode || 'Shared Pool'}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <StatusBadge status={r.status === 'available' ? 'active' : r.status === 'assigned' ? 'booked' : 'cancelled'} />
+                  </td>
+                  <td className="px-5 py-3.5 text-xs">
+                    {r.assignedOrderNumber ? (
+                      <>
+                        <p className="font-mono font-bold text-brand-800">{r.assignedOrderNumber}</p>
+                        <p className="text-[11px] text-slate-500">{r.assignedOrganizationId?.name || ''}</p>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-slate-500">
+                    <p className="font-mono text-[10px]">{r.batchId || '—'}</p>
+                    <p>{formatDateTime(r.createdAt)}</p>
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    {r.status !== 'assigned' ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        {r.status === 'available' ? (
+                          <button
+                            type="button"
+                            onClick={() => setStatusTarget({ row: r, next: 'void' })}
+                            title="Mark as void"
+                            className="btn-secondary px-2 py-1 text-xs text-amber-700"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setStatusTarget({ row: r, next: 'available' })}
+                            title="Restore barcode"
+                            className="btn-secondary px-2 py-1 text-xs text-emerald-700"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(r)}
+                          title="Delete barcode"
+                          className="btn-secondary border-rose-200 px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-400">Locked</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!isLoading && rows.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-500">
+                    No barcodes match this filter. Click <strong>Import Excel</strong> to add inventory.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Excel Import Modal */}
+      {showImport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/60 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-extrabold text-brand-950">Import Barcodes via Excel</h3>
+                <p className="text-xs text-slate-500">
+                  Accepts .xlsx, .xls, or .csv. Duplicate &amp; invalid barcodes are automatically blocked.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowImport(false)} className="rounded-lg p-1 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleImportSubmit} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="label-text">Courier Category *</label>
+                  <select
+                    className="input-field"
+                    value={importCategory}
+                    onChange={(e) => setImportCategory(e.target.value as CourierCategory)}
+                  >
+                    <option value="by_road">By Road</option>
+                    <option value="by_air">By Air</option>
+                    <option value="premium">Premium</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="label-text">Shipment Type *</label>
+                  <select
+                    className="input-field"
+                    value={importType}
+                    onChange={(e) => setImportType(e.target.value as ShipmentType)}
+                  >
+                    <option value="document">Document</option>
+                    <option value="1_5_kg">1/5 KG</option>
+                    <option value="1_kg">1 KG</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="label-text">Assign to Specific Courier (Optional)</label>
+                <select
+                  className="input-field"
+                  value={importCourier}
+                  onChange={(e) => setImportCourier(e.target.value)}
+                >
+                  <option value="">Shared Pool (any courier in {CATEGORY_META[importCategory].label})</option>
+                  {rateCards
+                    ?.filter((c) => c.courierCategory === importCategory)
+                    .map((c) => (
+                      <option key={c.courierCode} value={c.courierCode}>
+                        {c.serviceName} ({c.courierCode})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="label-text">Excel / CSV File *</label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  className="block w-full cursor-pointer rounded-xl border border-dashed border-brand-300 bg-brand-50/40 px-4 py-4 text-xs text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-brand-600 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-700"
+                />
+              </div>
+
+              <div>
+                <label className="label-text">Batch Notes (Optional)</label>
+                <input
+                  className="input-field"
+                  value={importNotes}
+                  onChange={(e) => setImportNotes(e.target.value)}
+                  placeholder="e.g. Jan 2027 stock from courier partner"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownload('/admin/barcodes/template', 'speed-express-barcode-template.xlsx')}
+                  className="text-xs font-semibold text-brand-600 underline hover:text-brand-800"
+                >
+                  Download Sample Template
+                </button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setShowImport(false)} className="btn-secondary">
+                    Close
+                  </button>
+                  <button type="submit" disabled={uploading} className="btn-primary">
+                    <Upload className="h-4 w-4" />
+                    {uploading ? 'Importing…' : 'Upload & Import'}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {importReport && (
+              <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 text-xs">
+                <p className="flex items-center gap-1.5 font-bold text-brand-950">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  Import Batch <span className="font-mono">{importReport.batchId}</span>
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg bg-white p-2 text-center">
+                    <p className="font-extrabold text-emerald-600">{importReport.importedCount}</p>
+                    <p className="text-[10px] text-slate-500">Imported</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-2 text-center">
+                    <p className="font-extrabold text-amber-600">{importReport.duplicateInFileCount}</p>
+                    <p className="text-[10px] text-slate-500">File Dupes</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-2 text-center">
+                    <p className="font-extrabold text-amber-600">{importReport.duplicateInDbCount}</p>
+                    <p className="text-[10px] text-slate-500">Already in DB</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-2 text-center">
+                    <p className="font-extrabold text-rose-600">{importReport.invalidCount}</p>
+                    <p className="text-[10px] text-slate-500">Invalid</p>
+                  </div>
+                </div>
+                {importReport.errors.length > 0 && (
+                  <ul className="mt-3 max-h-36 space-y-1 overflow-y-auto rounded-lg bg-white p-2 text-[11px] text-rose-700">
+                    {importReport.errors.map((err, i) => (
+                      <li key={i}>
+                        Row {err.rowNumber} (<span className="font-mono">{err.value}</span>): {err.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        title={statusTarget?.next === 'void' ? `Mark ${statusTarget.row.barcode} as void?` : `Restore ${statusTarget?.row.barcode ?? ''}?`}
+        description={
+          statusTarget?.next === 'void'
+            ? 'Voided barcodes are skipped during automatic shipment assignment.'
+            : 'This barcode will return to the available pool for its exact category and shipment type.'
+        }
+        confirmLabel={statusTarget?.next === 'void' ? 'Mark Void' : 'Restore'}
+        variant={statusTarget?.next === 'void' ? 'warning' : 'primary'}
+        loading={updateStatusMutation.isPending}
+        onConfirm={() => {
+          if (statusTarget) updateStatusMutation.mutate({ id: statusTarget.row._id, status: statusTarget.next });
+        }}
+        onClose={() => setStatusTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`Delete barcode ${deleteTarget?.barcode ?? ''}?`}
+        description="Only unassigned barcodes can be deleted. This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget._id);
+        }}
+        onClose={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

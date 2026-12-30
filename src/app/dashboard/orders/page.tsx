@@ -41,10 +41,19 @@ interface RateQuote {
   courierName: string;
   serviceName: string;
   mode: 'air' | 'surface';
+  courierCategory: 'by_road' | 'by_air' | 'premium';
+  availableShipmentTypes: Array<'document' | '1_5_kg' | '1_kg'>;
+  useBarcodeInventory: boolean;
   estimatedDays: number;
   totalCharge: number;
   rating: number;
   features: string[];
+}
+
+interface BarcodeAvailItem {
+  courierCategory: 'by_road' | 'by_air' | 'premium';
+  shipmentType: 'document' | '1_5_kg' | '1_kg';
+  available: number;
 }
 
 const INITIAL_FORM = {
@@ -71,6 +80,8 @@ export default function OrdersPage() {
   const [bookingOrder, setBookingOrder] = useState<OrderItem | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderItem | null>(null);
   const [quotes, setQuotes] = useState<RateQuote[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<'by_road' | 'by_air' | 'premium'>('by_road');
+  const [selectedShipmentType, setSelectedShipmentType] = useState<'document' | '1_5_kg' | '1_kg'>('document');
   const [loadingRates, setLoadingRates] = useState(false);
 
   const [form, setForm] = useState(INITIAL_FORM);
@@ -87,6 +98,14 @@ export default function OrdersPage() {
       (await api.get<{ items: Array<{ pincode: string; isDefault: boolean }> }>('/organizations/pickup-addresses'))
         .data.items,
   });
+
+  const { data: barcodeAvailability } = useQuery({
+    queryKey: ['barcode-availability'],
+    queryFn: async () => (await api.get<{ items: BarcodeAvailItem[] }>('/couriers/barcode-availability')).data.items,
+  });
+
+  const getAvailableCount = (cat: 'by_road' | 'by_air' | 'premium', type: 'document' | '1_5_kg' | '1_kg') =>
+    barcodeAvailability?.find((b) => b.courierCategory === cat && b.shipmentType === type)?.available ?? 0;
 
   const { data: orders, isLoading } = useQuery({
     queryKey: ['orders', search],
@@ -198,14 +217,24 @@ export default function OrdersPage() {
   };
 
   const bookMutation = useMutation({
-    mutationFn: async ({ orderId, courierCode }: { orderId: string; courierCode: string }) =>
-      api.post<{ awb: string }>('/shipments/book', { orderId, courierCode }),
+    mutationFn: async ({
+      orderId,
+      courierCode,
+      courierCategory,
+      shipmentType,
+    }: {
+      orderId: string;
+      courierCode: string;
+      courierCategory: 'by_road' | 'by_air' | 'premium';
+      shipmentType: 'document' | '1_5_kg' | '1_kg';
+    }) => api.post<{ awb: string }>('/shipments/book', { orderId, courierCode, courierCategory, shipmentType }),
     onSuccess: (res) => {
-      toast.success(`Shipment booked! AWB: ${res.data.awb}`);
+      toast.success(`Shipment booked! Assigned Barcode/AWB: ${res.data.awb}`);
       setBookingOrder(null);
       qc.invalidateQueries({ queryKey: ['orders'] });
       qc.invalidateQueries({ queryKey: ['shipments'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['barcode-availability'] });
       fetchMe();
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Booking failed'),
@@ -529,49 +558,136 @@ export default function OrdersPage() {
               </button>
             </div>
 
+            <div className="mb-4 grid gap-3 rounded-xl border border-brand-100 bg-brand-50/50 p-3.5 sm:grid-cols-2">
+              <div>
+                <label className="label-text">Courier Category *</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { v: 'by_road', l: 'By Road' },
+                    { v: 'by_air', l: 'By Air' },
+                    { v: 'premium', l: 'Premium' },
+                  ] as const).map((c) => (
+                    <button
+                      key={c.v}
+                      type="button"
+                      onClick={() => setSelectedCategory(c.v)}
+                      className={`rounded-lg px-2 py-2 text-xs font-bold transition ${
+                        selectedCategory === c.v
+                          ? 'bg-brand-600 text-white shadow-sm'
+                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-brand-50'
+                      }`}
+                    >
+                      {c.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="label-text">Shipment Type *</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { v: 'document', l: 'Document' },
+                    { v: '1_5_kg', l: '1/5 KG' },
+                    { v: '1_kg', l: '1 KG' },
+                  ] as const).map((t) => (
+                    <button
+                      key={t.v}
+                      type="button"
+                      onClick={() => setSelectedShipmentType(t.v)}
+                      className={`rounded-lg px-2 py-2 text-xs font-bold transition ${
+                        selectedShipmentType === t.v
+                          ? 'bg-brand-900 text-white shadow-sm'
+                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-brand-50'
+                      }`}
+                    >
+                      {t.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="sm:col-span-2 flex items-center justify-between text-xs pt-1">
+                <span className="text-slate-600">
+                  Barcode pool for this selection:
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-bold ${
+                    getAvailableCount(selectedCategory, selectedShipmentType) > 0
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  {getAvailableCount(selectedCategory, selectedShipmentType) > 0
+                    ? `${getAvailableCount(selectedCategory, selectedShipmentType)} barcode(s) available`
+                    : 'Out of stock — contact admin to import Excel'}
+                </span>
+              </div>
+            </div>
+
             {loadingRates ? (
               <div className="py-10 text-center text-sm text-brand-700">Comparing live courier rates…</div>
             ) : (
               <div className="space-y-3">
-                {quotes.map((q) => (
-                  <div
-                    key={q.courierCode}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-brand-400 hover:bg-brand-50/30 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-brand-950">{q.serviceName}</span>
-                        <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-700">
-                          {q.mode}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Est. {q.estimatedDays} day(s) • Rating ★ {q.rating} • {q.features.join(' · ')}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <div className="text-right">
-                        <p className="text-lg font-extrabold text-brand-950">
-                          {formatCurrency(q.totalCharge)}
-                        </p>
-                        <p className="text-[10px] text-slate-400">Incl. GST</p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={bookMutation.isPending}
-                        onClick={() =>
-                          bookMutation.mutate({
-                            orderId: bookingOrder._id,
-                            courierCode: q.courierCode,
-                          })
-                        }
-                        className="btn-primary py-2 text-xs"
+                {quotes
+                  .filter(
+                    (q) =>
+                      (q.courierCategory || (q.mode === 'air' ? 'by_air' : 'by_road')) === selectedCategory &&
+                      (!q.availableShipmentTypes || q.availableShipmentTypes.includes(selectedShipmentType)),
+                  )
+                  .map((q) => {
+                    const outOfStock =
+                      q.useBarcodeInventory !== false &&
+                      getAvailableCount(selectedCategory, selectedShipmentType) === 0;
+                    return (
+                      <div
+                        key={q.courierCode}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-brand-400 hover:bg-brand-50/30 sm:flex-row sm:items-center"
                       >
-                        Book AWB
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-brand-950">{q.serviceName}</span>
+                            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-700">
+                              {q.mode}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Est. {q.estimatedDays} day(s) • Rating ★ {q.rating} • {q.features.join(' · ')}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 sm:justify-end">
+                          <div className="text-right">
+                            <p className="text-lg font-extrabold text-brand-950">
+                              {formatCurrency(q.totalCharge)}
+                            </p>
+                            <p className="text-[10px] text-slate-400">Incl. GST</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={bookMutation.isPending || outOfStock}
+                            onClick={() =>
+                              bookMutation.mutate({
+                                orderId: bookingOrder._id,
+                                courierCode: q.courierCode,
+                                courierCategory: selectedCategory,
+                                shipmentType: selectedShipmentType,
+                              })
+                            }
+                            className="btn-primary py-2 text-xs"
+                          >
+                            {outOfStock ? 'No Barcodes' : 'Book AWB'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                {quotes.filter(
+                  (q) =>
+                    (q.courierCategory || (q.mode === 'air' ? 'by_air' : 'by_road')) === selectedCategory &&
+                    (!q.availableShipmentTypes || q.availableShipmentTypes.includes(selectedShipmentType)),
+                ).length === 0 && (
+                  <p className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+                    No active courier configured for this Category &amp; Shipment Type yet. Try another category or configure one in Admin → Rate &amp; Markup Rules.
+                  </p>
+                )}
               </div>
             )}
           </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  Barcode,
   Calculator,
   ChevronDown,
   ClipboardList,
@@ -61,10 +62,11 @@ const ADMIN_GROUPS: NavGroup[] = [
   {
     id: 'admin-finance',
     title: 'Rates & Finance',
-    badge: '2',
+    badge: '3',
     accent: 'cyan',
     items: [
       { href: '/dashboard/admin/rates', label: 'Rate & Markup Rules', icon: SlidersHorizontal },
+      { href: '/dashboard/admin/barcodes', label: 'Barcode Inventory', icon: Barcode },
       { href: '/dashboard/admin/transactions', label: 'Transaction Logs', icon: ReceiptIndianRupee },
     ],
   },
