@@ -108,9 +108,11 @@ export default function AdminBarcodesPage() {
   const [importType, setImportType] = useState<ShipmentType>('document');
   const [importCourier, setImportCourier] = useState('');
   const [importNotes, setImportNotes] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [uploadProgress, setUploadProgress] = useState('');
+  const [importReports, setImportReports] = useState<Array<{ fileName: string; report?: ImportReport; error?: string }>>([]);
 
   const [deleteTarget, setDeleteTarget] = useState<BarcodeRow | null>(null);
   const [statusTarget, setStatusTarget] = useState<{ row: BarcodeRow; next: 'available' | 'void' } | null>(null);
@@ -177,43 +179,94 @@ export default function AdminBarcodesPage() {
     handleDownload(`/admin/barcodes/export?${qs.toString()}`, `speed-express-barcodes-${suffix}.xlsx`);
   };
 
+  const addFiles = (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList);
+    const valid: File[] = [];
+    const rejected: string[] = [];
+    for (const f of incoming) {
+      if (/\.(xlsx|xls|csv)$/i.test(f.name)) {
+        valid.push(f);
+      } else {
+        rejected.push(f.name);
+      }
+    }
+    if (rejected.length > 0) {
+      toast.error(`Skipped unsupported file(s): ${rejected.join(', ')}. Use .xlsx, .xls, or .csv.`);
+    }
+    if (valid.length > 0) {
+      setSelectedFiles((prev) => {
+        const existingKeys = new Set(prev.map((f) => `${f.name}:${f.size}`));
+        const fresh = valid.filter((f) => !existingKeys.has(`${f.name}:${f.size}`));
+        return [...prev, ...fresh];
+      });
+    }
+  };
+
+  const removeQueuedFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
-      toast.error('Please select an Excel (.xlsx, .xls) or CSV (.csv) file');
+    if (selectedFiles.length === 0) {
+      toast.error('Please drag & drop or select at least one Excel (.xlsx, .xls) or CSV (.csv) file');
       return;
     }
 
     setUploading(true);
-    setImportReport(null);
-    try {
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('courierCategory', importCategory);
-      formData.append('shipmentType', importType);
-      formData.append('courierCode', importCourier);
-      formData.append('notes', importNotes);
+    setImportReports([]);
+    const results: Array<{ fileName: string; report?: ImportReport; error?: string }> = [];
+    let totalImported = 0;
 
-      const res = await fetch(`${API_BASE_URL}/admin/barcodes/import`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders(),
-        body: formData,
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || 'Import failed');
+    try {
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        setUploadProgress(`Importing ${i + 1} of ${selectedFiles.length}: ${file.name}…`);
+
+        try {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('courierCategory', importCategory);
+          formData.append('shipmentType', importType);
+          formData.append('courierCode', importCourier);
+          formData.append('notes', importNotes);
+
+          const res = await fetch(`${API_BASE_URL}/admin/barcodes/import`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: formData,
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error?.message || 'Import failed');
+          }
+          totalImported += Number(json.data.importedCount || 0);
+          results.push({ fileName: file.name, report: json.data as ImportReport });
+        } catch (err) {
+          results.push({
+            fileName: file.name,
+            error: err instanceof Error ? err.message : 'Upload failed',
+          });
+        }
       }
 
-      setImportReport(json.data as ImportReport);
+      setImportReports(results);
       refreshAll();
-      toast.success(`Imported ${json.data.importedCount} barcode(s) into ${CATEGORY_META[importCategory].label} → ${TYPE_LABELS[importType]}`);
-      setSelectedFile(null);
+      toast.success(
+        `Imported ${totalImported} barcode(s) from ${selectedFiles.length} file(s) into ${CATEGORY_META[importCategory].label} → ${TYPE_LABELS[importType]}`,
+      );
+      setSelectedFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Excel import failed');
     } finally {
       setUploading(false);
+      setUploadProgress('');
     }
   };
 
@@ -266,7 +319,8 @@ export default function AdminBarcodesPage() {
           <button
             type="button"
             onClick={() => {
-              setImportReport(null);
+              setImportReports([]);
+              setSelectedFiles([]);
               setShowImport(true);
             }}
             className="btn-primary text-xs"
@@ -564,14 +618,111 @@ export default function AdminBarcodesPage() {
               </div>
 
               <div>
-                <label className="label-text">Excel / CSV File *</label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                  className="block w-full cursor-pointer rounded-xl border border-dashed border-brand-300 bg-brand-50/40 px-4 py-4 text-xs text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-brand-600 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-700"
-                />
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="label-text mb-0">Excel / CSV Files (Single or Multiple) *</label>
+                  {selectedFiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFiles([]);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Clear all ({selectedFiles.length})
+                    </button>
+                  )}
+                </div>
+
+                {/* Multi-File Drag & Drop Zone */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+                  }}
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDragging(true);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDragging(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDragging(false);
+                    if (e.dataTransfer.files?.length) {
+                      addFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-all ${
+                    isDragging
+                      ? 'scale-[1.01] border-brand-500 bg-brand-100/70 shadow-glow'
+                      : 'border-brand-300 bg-brand-50/40 hover:border-brand-500 hover:bg-brand-50'
+                  }`}
+                >
+                  <div className={`mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl transition ${isDragging ? 'bg-brand-600 text-white' : 'bg-white text-brand-600 shadow-sm'}`}>
+                    <Upload className="h-6 w-6" />
+                  </div>
+                  <p className="text-sm font-bold text-brand-950">
+                    {isDragging ? 'Drop Excel / CSV files here' : 'Drag & drop files here, or click to browse'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Select one or multiple <strong>.xlsx, .xls, or .csv</strong> files (max 5 MB each)
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".xlsx,.xls,.csv"
+                    onChange={(e) => {
+                      if (e.target.files?.length) addFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </div>
+
+                {/* Selected Files Queue */}
+                {selectedFiles.length > 0 && (
+                  <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2">
+                    {selectedFiles.map((file, idx) => (
+                      <li
+                        key={`${file.name}-${file.size}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs shadow-sm"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+                          <span className="truncate font-semibold text-brand-950">{file.name}</span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {formatFileSize(file.size)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeQueuedFile(idx);
+                          }}
+                          aria-label={`Remove ${file.name}`}
+                          className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>
@@ -596,47 +747,83 @@ export default function AdminBarcodesPage() {
                   <button type="button" onClick={() => setShowImport(false)} className="btn-secondary">
                     Close
                   </button>
-                  <button type="submit" disabled={uploading} className="btn-primary">
+                  <button type="submit" disabled={uploading || selectedFiles.length === 0} className="btn-primary">
                     <Upload className="h-4 w-4" />
-                    {uploading ? 'Importing…' : 'Upload & Import'}
+                    {uploading
+                      ? uploadProgress || 'Importing…'
+                      : selectedFiles.length > 1
+                        ? `Import ${selectedFiles.length} Files`
+                        : 'Upload & Import'}
                   </button>
                 </div>
               </div>
             </form>
 
-            {importReport && (
-              <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 text-xs">
-                <p className="flex items-center gap-1.5 font-bold text-brand-950">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  Import Batch <span className="font-mono">{importReport.batchId}</span>
-                </p>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <div className="rounded-lg bg-white p-2 text-center">
-                    <p className="font-extrabold text-emerald-600">{importReport.importedCount}</p>
-                    <p className="text-[10px] text-slate-500">Imported</p>
-                  </div>
-                  <div className="rounded-lg bg-white p-2 text-center">
-                    <p className="font-extrabold text-amber-600">{importReport.duplicateInFileCount}</p>
-                    <p className="text-[10px] text-slate-500">File Dupes</p>
-                  </div>
-                  <div className="rounded-lg bg-white p-2 text-center">
-                    <p className="font-extrabold text-amber-600">{importReport.duplicateInDbCount}</p>
-                    <p className="text-[10px] text-slate-500">Already in DB</p>
-                  </div>
-                  <div className="rounded-lg bg-white p-2 text-center">
-                    <p className="font-extrabold text-rose-600">{importReport.invalidCount}</p>
-                    <p className="text-[10px] text-slate-500">Invalid</p>
+            {importReports.length > 0 && (
+              <div className="mt-5 space-y-3">
+                {/* Aggregate Totals */}
+                <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4 text-xs">
+                  <p className="flex items-center gap-1.5 font-bold text-brand-950">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    Import Complete ({importReports.length} file{importReports.length > 1 ? 's' : ''})
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="rounded-lg bg-white p-2 text-center">
+                      <p className="font-extrabold text-emerald-600">
+                        {importReports.reduce((s, r) => s + (r.report?.importedCount ?? 0), 0)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">Imported</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2 text-center">
+                      <p className="font-extrabold text-amber-600">
+                        {importReports.reduce((s, r) => s + (r.report?.duplicateInFileCount ?? 0), 0)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">File Dupes</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2 text-center">
+                      <p className="font-extrabold text-amber-600">
+                        {importReports.reduce((s, r) => s + (r.report?.duplicateInDbCount ?? 0), 0)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">Already in DB</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2 text-center">
+                      <p className="font-extrabold text-rose-600">
+                        {importReports.reduce((s, r) => s + (r.report?.invalidCount ?? 0), 0)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">Invalid</p>
+                    </div>
                   </div>
                 </div>
-                {importReport.errors.length > 0 && (
-                  <ul className="mt-3 max-h-36 space-y-1 overflow-y-auto rounded-lg bg-white p-2 text-[11px] text-rose-700">
-                    {importReport.errors.map((err, i) => (
-                      <li key={i}>
-                        Row {err.rowNumber} (<span className="font-mono">{err.value}</span>): {err.reason}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+
+                {/* Per-file Breakdown */}
+                <div className="max-h-52 space-y-2 overflow-y-auto">
+                  {importReports.map((item, idx) => (
+                    <div key={`${item.fileName}-${idx}`} className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-bold text-brand-950">{item.fileName}</span>
+                        {item.error ? (
+                          <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                            Failed
+                          </span>
+                        ) : (
+                          <span className="shrink-0 font-mono text-[10px] text-emerald-700">
+                            +{item.report?.importedCount} ({item.report?.batchId})
+                          </span>
+                        )}
+                      </div>
+                      {item.error && <p className="mt-1 text-[11px] text-rose-600">{item.error}</p>}
+                      {item.report && item.report.errors.length > 0 && (
+                        <ul className="mt-2 max-h-24 space-y-0.5 overflow-y-auto rounded-lg bg-rose-50/60 p-2 text-[10px] text-rose-700">
+                          {item.report.errors.map((err, ei) => (
+                            <li key={ei}>
+                              Row {err.rowNumber} (<span className="font-mono">{err.value}</span>): {err.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

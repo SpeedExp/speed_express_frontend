@@ -193,6 +193,9 @@ export default function OrdersPage() {
 
   const openBookModal = async (order: OrderItem) => {
     setBookingOrder(order);
+    const charged = order.packageDetails.chargedWeightGrams;
+    // Auto-select matching shipment type slab based on billed weight
+    setSelectedShipmentType(charged <= 500 ? 'document' : charged <= 1000 ? '1_kg' : '1_5_kg');
     setQuotes([]);
     setLoadingRates(true);
     try {
