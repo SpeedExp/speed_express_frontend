@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   CheckCircle2,
@@ -9,8 +10,10 @@ import {
   MapPin,
   Navigation,
   Package,
+  PackageCheck,
   Phone,
   Plane,
+  ReceiptText,
   RotateCcw,
   ShieldCheck,
   Store,
@@ -18,6 +21,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { LandingFooter } from '@/components/LandingFooter';
 import {
   FaqAccordion,
   HeroTrackForm,
@@ -88,31 +92,63 @@ const SHIPPER_TYPES = [
   },
 ];
 
+const POPULAR_ROUTES = [
+  { route: 'Mumbai to Delhi NCR', air: '1–2 days', road: '3–4 days' },
+  { route: 'Mumbai to Bengaluru', air: '1–2 days', road: '3–4 days' },
+  { route: 'Mumbai to Hyderabad', air: '1–2 days', road: '2–3 days' },
+  { route: 'Mumbai to Pune', air: 'Next day', road: '1–2 days' },
+  { route: 'Mumbai to Ahmedabad', air: '1–2 days', road: '2 days' },
+  { route: 'Mumbai to Kolkata', air: '2 days', road: '4–5 days' },
+];
+
+const PICKUP_AREAS = [
+  'Saki Naka',
+  'Andheri East',
+  'Marol & MIDC',
+  'Powai & Chandivali',
+  'Chakala & JB Nagar',
+  'Ghatkopar West',
+  'Kurla & Kalina',
+  'Vikhroli (LBS Marg)',
+  'Asalpha & Saki Vihar',
+  'Airport Road (T2)',
+];
+
 const FAQS = [
   {
     question: 'How is courier shipping weight calculated?',
     answer:
-      'Carriers charge whichever is higher between actual dead weight and volumetric weight. For domestic parcels, volumetric weight (in kg) is calculated as Length × Breadth × Height (in cm) divided by 5,000, rounded up to the next 500 g slab.',
+      'Courier companies charge whichever is higher: actual scale weight or volumetric weight. Multiply Length × Breadth × Height (in cm) and divide by 5,000 to get the volumetric weight in kg. Billing rounds up to the next 500 g slab.',
+  },
+  {
+    question: 'Can I check Road, Air, and Premium charges before booking?',
+    answer:
+      'Yes. Use the Shipping Cost Check box at the top of this page. Pick By Road, By Air, or Premium, enter both pincodes, box weight, and size (L × B × H) to see estimated pricing with 18% GST included.',
+  },
+  {
+    question: 'What is the last drop-off time for same-evening dispatch?',
+    answer:
+      'Our Saki Naka counter is open Monday to Saturday from 10:00 AM to 10:00 PM IST. Parcels dropped off and billed before 6:30 PM usually go out on the same evening linehaul; later drops move in the next morning batch.',
   },
   {
     question: 'Do you support Cash on Delivery (COD) for online stores?',
     answer:
-      'Yes. COD is available on most serviceable Indian pincodes. Once a shipment is delivered and reconciled by the courier partner, the collected amount appears directly inside your Speed Express wallet ledger.',
+      'Yes. COD is available on most serviceable Indian pincodes. After a parcel is delivered and settled by the courier partner, the collected amount is recorded inside your Speed Express wallet ledger.',
   },
   {
-    question: 'What happens if a customer is unavailable during delivery?',
+    question: 'What happens if a buyer misses delivery?',
     answer:
-      'The shipment moves into the NDR (Non-Delivery Report) desk inside your dashboard. You can confirm the buyer’s phone number or preferred time slot and request a fresh delivery attempt before initiating Return to Origin (RTO).',
+      'The shipment appears in your NDR (Non-Delivery Report) list so you can confirm the buyer phone number or delivery slot and request another attempt before the parcel returns to origin (RTO).',
   },
   {
-    question: 'Can my team members use separate logins for one business?',
+    question: 'Can my staff use separate logins for one business?',
     answer:
-      'Yes. Business owners can invite admins, managers, operations staff, finance users, and support agents under one workspace with role-based permissions so everyone only accesses what they need.',
+      'Yes. Owners can add operations, finance, and support staff under one business account with separate roles, so packing staff can print labels without viewing bank or billing settings.',
   },
   {
-    question: 'Where is the Speed Express dispatch counter located?',
+    question: 'Where is the Speed Express dispatch counter in Mumbai?',
     answer:
-      'Our Mumbai dispatch location is in Saki Naka, Andheri East — close to Chhatrapati Shivaji Maharaj International Airport (T2). You can check the exact pin on the map section below and open directions directly in Google Maps.',
+      'Our dispatch counter is in Saki Naka, Andheri East, Mumbai 400072, close to Mumbai International Airport (T2). Use the map below to open directions directly in Google Maps.',
   },
 ];
 
@@ -134,7 +170,7 @@ export default function LandingPage() {
         name: 'Speed Express',
         url: 'https://speedxpress.in',
         logo: 'https://speedxpress.in/brand/icon-512.png',
-        email: 'support@speedxpress.in',
+        email: 'speedexpress072@gmail.com',
         areaServed: 'IN',
       },
       {
@@ -160,8 +196,8 @@ export default function LandingPage() {
           {
             '@type': 'OpeningHoursSpecification',
             dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-            opens: '09:30',
-            closes: '20:30',
+            opens: '10:00',
+            closes: '22:00',
           },
         ],
       },
@@ -200,7 +236,7 @@ export default function LandingPage() {
 
       <main>
         {/* Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-brand-50 via-white to-white pb-14 pt-12 sm:pb-20 sm:pt-20">
+        <section className="relative overflow-hidden bg-gradient-to-b from-brand-50 via-white to-white pb-8 pt-10 sm:pb-10 sm:pt-14">
           <div
             aria-hidden
             className="pointer-events-none absolute -top-24 right-0 h-[420px] w-[420px] rounded-full bg-cyanbrand-400/15 blur-3xl"
@@ -211,8 +247,8 @@ export default function LandingPage() {
           />
 
           <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid items-center gap-12 lg:grid-cols-12">
-              <div className="lg:col-span-7">
+            <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10 xl:gap-12">
+              <div className="lg:col-span-6 lg:pt-4 xl:col-span-7">
                 <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
                   <span className="h-2 w-2 rounded-full bg-cyanbrand-500" />
                   Saki Naka, Andheri East, Mumbai • Pan-India Dispatch
@@ -244,71 +280,14 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Right Live Ops Card */}
-              <div className="lg:col-span-5">
-                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-2xl sm:p-8">
-                  <div className="mb-6 flex items-center justify-between">
-                    <BrandLogo variant="dark" layout="horizontal" height={28} />
-                    <span className="rounded-full bg-cyanbrand-400/20 px-3 py-1 text-[11px] font-semibold text-cyanbrand-400">
-                      LIVE DISPATCH
-                    </span>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                      <div className="flex items-center justify-between text-xs text-brand-200">
-                        <span className="font-mono">AWB • SXA904821736</span>
-                        <span className="font-semibold text-cyanbrand-400">In Transit</span>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-bold">Mumbai → New Delhi</p>
-                          <p className="text-xs text-brand-200/80">SpeedX Air Priority • 0.5 kg</p>
-                        </div>
-                        <span className="rounded-xl bg-brand-600/40 px-2.5 py-1 text-xs font-bold">
-                          ₹118
-                        </span>
-                      </div>
-                      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                        <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-brand-400 to-cyanbrand-400" />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[11px] uppercase tracking-wider text-brand-200">
-                          First-Attempt Rate
-                        </p>
-                        <p className="mt-1 text-2xl font-bold">96.8%</p>
-                        <p className="mt-0.5 text-[11px] text-emerald-300">Active NDR desk</p>
-                      </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[11px] uppercase tracking-wider text-brand-200">
-                          Metro Transit
-                        </p>
-                        <p className="mt-1 text-2xl font-bold">1–2d</p>
-                        <p className="mt-0.5 text-[11px] text-cyanbrand-400">By air cargo</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-2xl border border-cyanbrand-400/25 bg-cyanbrand-500/10 px-4 py-3 text-xs">
-                      <span className="flex items-center gap-2 font-medium text-cyanbrand-400">
-                        <MapPin className="h-4 w-4" /> Mumbai Airport T2 Corridor
-                      </span>
-                      <a
-                        href="#dispatch-hub"
-                        className="font-bold text-white underline underline-offset-2"
-                      >
-                        View Map
-                      </a>
-                    </div>
-                  </div>
-                </div>
+              {/* Right Shipping Cost Check Card */}
+              <div id="rate-check" className="scroll-mt-24 lg:col-span-6 xl:col-span-5">
+                <QuickRateEstimator variant="hero" />
               </div>
             </div>
 
             {/* Courier Network Strip */}
-            <div className="mt-14 rounded-2xl border border-brand-100 bg-brand-50/60 px-6 py-5">
+            <div className="mt-10 rounded-2xl border border-brand-100 bg-brand-50/60 px-6 py-4 sm:mt-12">
               <p className="mb-3 text-center text-[11px] font-bold uppercase tracking-widest text-slate-500">
                 Supported Domestic Courier Services
               </p>
@@ -326,27 +305,155 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Quick Rate Check */}
-        <section id="rate-check" className="scroll-mt-20 bg-white py-14 sm:py-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-8 max-w-2xl">
-              <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
-                Shipping Cost Check
-              </span>
-              <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-brand-950">
-                Estimate parcel charges before booking
-              </h2>
-              <p className="mt-2 text-sm text-slate-600 sm:text-base">
-                Enter pickup and destination pincodes to compare Air and Surface pricing including
-                18% GST. Default pickup starts from Saki Naka, Mumbai (400072).
-              </p>
+        {/* Live Dispatch Showcase */}
+        <section id="live-dispatch" className="scroll-mt-20 bg-white pb-14 pt-8 sm:pb-16 sm:pt-10">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="lg:col-span-6">
+                <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-600">
+                  <span className="h-2 w-2 rounded-full bg-cyanbrand-500" />
+                  Live Dispatch
+                </span>
+                <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">
+                  Track every parcel from Mumbai pickup to doorstep
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                  Monitor real-time scan milestones across air and surface routes, resolve failed
+                  delivery attempts early through our NDR desk, and keep buyers informed at every
+                  step.
+                </p>
+
+                <div className="mt-6 space-y-3">
+                  {[
+                    {
+                      icon: Clock,
+                      title: 'Real-time milestone scans',
+                      desc: 'Every pickup, hub scan, air transit, and out-for-delivery event updates automatically on the tracking link.',
+                    },
+                    {
+                      icon: RotateCcw,
+                      title: 'Proactive NDR desk',
+                      desc: 'Reach unreachable buyers quickly and schedule fresh delivery attempts before parcels turn into RTO.',
+                    },
+                    {
+                      icon: Plane,
+                      title: 'Direct Airport T2 corridor',
+                      desc: 'Fast evening handoffs from Saki Naka, Andheri East to metro air cargo routes across India.',
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.title}
+                        className="flex items-start gap-3.5 rounded-2xl border border-brand-100/90 bg-brand-50/40 p-3.5"
+                      >
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-sm">
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-brand-950">{item.title}</p>
+                          <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <Link href="/track" className="btn-primary">
+                    Track a Parcel
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <a href="#dispatch-hub" className="btn-secondary">
+                    <MapPin className="h-4 w-4" />
+                    View Hub Map
+                  </a>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-2xl sm:p-8">
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-cyanbrand-400/20 blur-3xl"
+                  />
+                  <div className="relative">
+                    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+                      <BrandLogo variant="dark" layout="horizontal" height={28} />
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cyanbrand-400/20 px-3 py-1 text-[11px] font-semibold text-cyanbrand-400">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyanbrand-400" />
+                        LIVE DISPATCH
+                      </span>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-200">
+                          <span className="font-mono">AWB • SXA904821736</span>
+                          <span className="font-semibold text-cyanbrand-400">In Transit</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold">Mumbai → New Delhi</p>
+                            <p className="text-xs text-brand-200/80">
+                              SpeedX Air Priority • 0.5 kg
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-xl bg-brand-600/40 px-2.5 py-1 text-xs font-bold">
+                            ₹118
+                          </span>
+                        </div>
+                        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                          <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-brand-400 to-cyanbrand-400" />
+                        </div>
+                        <div className="mt-2 grid grid-cols-4 gap-1 text-[10px] text-brand-200/80">
+                          <span>Picked Up</span>
+                          <span className="text-center">Hub Scan</span>
+                          <span className="text-center font-semibold text-cyanbrand-400">In Air</span>
+                          <span className="text-right">Delivery</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 sm:p-4">
+                          <p className="text-[11px] uppercase tracking-wider text-brand-200">
+                            First-Attempt Rate
+                          </p>
+                          <p className="mt-1 text-xl font-bold sm:text-2xl">96.8%</p>
+                          <p className="mt-0.5 text-[11px] text-emerald-300">Active NDR desk</p>
+                        </div>
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 sm:p-4">
+                          <p className="text-[11px] uppercase tracking-wider text-brand-200">
+                            Metro Transit
+                          </p>
+                          <p className="mt-1 text-xl font-bold sm:text-2xl">1–2d</p>
+                          <p className="mt-0.5 text-[11px] text-cyanbrand-400">By air cargo</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyanbrand-400/25 bg-cyanbrand-500/10 px-4 py-3 text-xs">
+                        <span className="flex items-center gap-2 font-medium text-cyanbrand-400">
+                          <MapPin className="h-4 w-4 shrink-0" /> Mumbai Airport T2 Corridor
+                        </span>
+                        <a
+                          href="#dispatch-hub"
+                          className="shrink-0 font-bold text-white underline underline-offset-2"
+                        >
+                          View Map
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <QuickRateEstimator />
           </div>
         </section>
 
         {/* Services */}
-        <section id="services" className="scroll-mt-20 bg-brand-50/50 py-16 sm:py-24">
+        <section id="services" className="scroll-mt-20 bg-brand-50/50 py-14 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-2xl text-center">
               <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
@@ -382,7 +489,7 @@ export default function LandingPage() {
         </section>
 
         {/* Transit Times & Zones */}
-        <section id="transit-times" className="scroll-mt-20 bg-white py-16 sm:py-20">
+        <section id="transit-times" className="scroll-mt-20 bg-white py-14 sm:py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
@@ -433,8 +540,81 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* Popular Routes & Mumbai Pickup Areas */}
+        <section id="routes" className="scroll-mt-20 bg-brand-50/50 py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="surface-card p-6 sm:p-8 lg:col-span-7">
+                <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
+                  Popular Domestic Lanes
+                </span>
+                <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-brand-950">
+                  Common parcel routes from Mumbai
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  Most daily bookings leave Andheri East toward major Indian cities by evening air
+                  cargo or surface linehaul.
+                </p>
+
+                <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+                  {POPULAR_ROUTES.map((item) => (
+                    <a
+                      key={item.route}
+                      href="#rate-check"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/40 px-4 py-3 transition hover:border-brand-300 hover:bg-brand-50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-brand-950">{item.route}</p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          Air: {item.air} • Road: {item.road}
+                        </p>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-brand-600" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              <div className="surface-card flex flex-col justify-between p-6 sm:p-8 lg:col-span-5">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
+                    Local Pickup Coverage
+                  </span>
+                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-brand-950">
+                    Areas we serve around Saki Naka
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    Drop off at our counter or ask for business pickup across nearby Andheri East
+                    and suburban offices, shops, and godowns.
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {PICKUP_AREAS.map((area) => (
+                      <span
+                        key={area}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-brand-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-brand-900"
+                      >
+                        <MapPin className="h-3 w-3 text-brand-600" />
+                        {area}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-6 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3 text-xs leading-relaxed text-slate-700">
+                  <strong className="text-brand-950">Evening cut-off tip:</strong> Hand over
+                  urgent parcels before <strong className="text-brand-950">6:30 PM</strong> so they
+                  clear Mumbai hub sorting the same night. Our shop stays open until{' '}
+                  <strong className="text-brand-950">10:00 PM</strong> for late drop-offs and
+                  packing.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Who Ships With Us */}
-        <section className="bg-brand-50/50 py-16 sm:py-20">
+        <section className="bg-white py-14 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto mb-10 max-w-2xl text-center">
               <h2 className="text-3xl font-extrabold text-brand-950">
@@ -458,8 +638,92 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* Practical Packing & Dispatch Guide */}
+        <section id="packing-guide" className="scroll-mt-20 bg-brand-50/50 py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto mb-10 max-w-2xl text-center">
+              <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
+                Before You Ship
+              </span>
+              <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-brand-950">
+                Simple packing checklist &amp; dispatch rules
+              </h2>
+              <p className="mt-2 text-sm text-slate-600 sm:text-base">
+                A few quick checks before sealing your box prevent damage claims, weight disputes,
+                and airport security holds.
+              </p>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-3">
+              <article className="surface-card p-6">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <PackageCheck className="h-5 w-5" />
+                </div>
+                <h3 className="text-lg font-bold text-brand-950">Safe Packing Tips</h3>
+                <ul className="mt-3 space-y-2 text-sm text-slate-600">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    Use a strong carton that leaves zero rattle when shaken.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    Wrap breakable items in bubble sheet before placing inside.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    Seal top and bottom seams in an H-pattern with wide tape.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    Keep one address and phone copy inside the parcel too.
+                  </li>
+                </ul>
+              </article>
+
+              <article className="surface-card p-6">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <h3 className="text-lg font-bold text-brand-950">Restricted Items</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  For safety and airline rules, we cannot accept the following items in standard
+                  domestic courier bags or boxes:
+                </p>
+                <ul className="mt-3 space-y-1.5 text-sm text-slate-600">
+                  <li>• Petrol, paints, thinners, and flammable liquids</li>
+                  <li>• Fireworks, gas cylinders, and pressurized aerosols</li>
+                  <li>• Loose lithium batteries or power banks (by air)</li>
+                  <li>• Cash, gold, loose jewellery, and legal contraband</li>
+                  <li>• Open or leaking food, oil, and chemical containers</li>
+                </ul>
+              </article>
+
+              <article className="surface-card p-6">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                  <ReceiptText className="h-5 w-5" />
+                </div>
+                <h3 className="text-lg font-bold text-brand-950">Weight &amp; Invoice Rules</h3>
+                <ul className="mt-3 space-y-2 text-sm text-slate-600">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                    Measure the outer box after taping — bulging sides add volumetric weight.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                    Share an honest item value and GST bill for business shipments.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                    Keep an e-way bill ready if interstate goods value crosses ₹50,000.
+                  </li>
+                </ul>
+              </article>
+            </div>
+          </div>
+        </section>
+
         {/* FAQs */}
-        <section id="faq" className="scroll-mt-20 bg-white py-16 sm:py-20">
+        <section id="faq" className="scroll-mt-20 bg-white py-14 sm:py-16">
           <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 text-center">
               <span className="text-xs font-bold uppercase tracking-widest text-brand-600">
@@ -474,7 +738,7 @@ export default function LandingPage() {
         </section>
 
         {/* Dispatch Hub & Google Map (real physical presence for Local SEO & trust) */}
-        <section id="dispatch-hub" className="scroll-mt-20 bg-brand-50/60 py-16 sm:py-20">
+        <section id="dispatch-hub" className="scroll-mt-20 bg-brand-50/60 py-14 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="surface-card overflow-hidden">
               <div className="grid lg:grid-cols-12">
@@ -504,14 +768,14 @@ export default function LandingPage() {
                         <Clock className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
                         <div>
                           <p className="font-bold text-brand-950">Dispatch Hours</p>
-                          <p>Monday – Saturday, 9:30 AM to 8:30 PM IST</p>
+                          <p>Monday – Saturday, 10:00 AM to 10:00 PM IST</p>
                         </div>
                       </div>
                       <div className="flex items-start gap-3">
                         <Phone className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
                         <div>
                           <p className="font-bold text-brand-950">Online Support</p>
-                          <p>support@speedxpress.in</p>
+                          <p>speedexpress072@gmail.com</p>
                         </div>
                       </div>
                     </div>
@@ -549,7 +813,7 @@ export default function LandingPage() {
         </section>
 
         {/* Closing Blue Banner */}
-        <section className="px-4 py-16 sm:px-6 lg:px-8">
+        <section className="px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
           <div className="mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-r from-brand-950 via-brand-800 to-brand-600 px-6 py-12 text-center text-white shadow-2xl sm:px-12 sm:py-16">
             <h2 className="text-2xl font-extrabold sm:text-4xl">
               Book your next parcel online with Speed Express
@@ -577,64 +841,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      {/* Rich Footer */}
-      <footer className="bg-brand-950 text-brand-100">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-4">
-              <BrandLogo variant="dark" layout="horizontal" height={32} />
-              <p className="text-xs leading-relaxed text-brand-200/90">
-                Domestic parcel booking, COD remittance tracking, and multi-carrier dispatch
-                software operating from Saki Naka, Andheri East, Mumbai.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white">Shipping</h3>
-              <ul className="mt-3 space-y-2 text-xs text-brand-200">
-                <li><a href="#services" className="hover:text-white">Air Express</a></li>
-                <li><a href="#services" className="hover:text-white">Surface Cargo</a></li>
-                <li><a href="#services" className="hover:text-white">Cash on Delivery</a></li>
-                <li><a href="#transit-times" className="hover:text-white">Transit Timelines</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white">Tools</h3>
-              <ul className="mt-3 space-y-2 text-xs text-brand-200">
-                <li><Link href="/track" className="hover:text-white">Track Parcel (AWB)</Link></li>
-                <li><a href="#rate-check" className="hover:text-white">Rate Calculator</a></li>
-                <li><Link href="/login" className="hover:text-white">Seller Login</Link></li>
-                <li><Link href="/register" className="hover:text-white">Create Business Account</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white">Dispatch Hub</h3>
-              <ul className="mt-3 space-y-2 text-xs text-brand-200">
-                <li>Saki Naka, Andheri East</li>
-                <li>Mumbai, Maharashtra 400072</li>
-                <li>Mon–Sat: 9:30 AM – 8:30 PM</li>
-                <li>
-                  <a
-                    href={MAP_DIRECTIONS_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-cyanbrand-400 underline underline-offset-2 hover:text-white"
-                  >
-                    Open in Google Maps
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-brand-300 sm:flex-row">
-            <span>© {new Date().getFullYear()} Speed Express (speedxpress.in). All rights reserved.</span>
-            <span>support@speedxpress.in</span>
-          </div>
-        </div>
-      </footer>
+      <LandingFooter />
     </div>
   );
 }

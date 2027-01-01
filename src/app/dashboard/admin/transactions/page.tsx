@@ -6,10 +6,13 @@ import { toast } from 'sonner';
 import { ArrowDownLeft, ArrowUpRight, Download, Plus, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CustomSelect } from '@/components/CustomSelect';
 import { FieldError, RequiredMark } from '@/components/FieldError';
 import { downloadCsv } from '@/lib/csv';
+import { userHasAdminPermission } from '@/lib/permissions';
 import { inputErrorClass } from '@/lib/validation';
 import { formatCurrency, formatDateTime, formatStatusLabel } from '@/lib/utils';
+import { useAuthStore } from '@/store/authStore';
 
 interface AdminTx {
   _id: string;
@@ -33,6 +36,8 @@ interface AdminOrg {
 
 export default function AdminTransactionsPage() {
   const qc = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const canAdjustWallet = userHasAdminPermission(user, 'admin:wallet_adjust');
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [category, setCategory] = useState('');
@@ -126,9 +131,11 @@ export default function AdminTransactionsPage() {
           <button type="button" onClick={exportCsv} disabled={txs.length === 0} className="btn-secondary text-xs">
             <Download className="h-4 w-4" /> Export CSV
           </button>
-          <button type="button" onClick={() => setShowAdjust(true)} className="btn-primary text-xs">
-            <Plus className="h-4 w-4" /> Manual Adjust
-          </button>
+          {canAdjustWallet && (
+            <button type="button" onClick={() => setShowAdjust(true)} className="btn-primary text-xs">
+              <Plus className="h-4 w-4" /> Manual Adjust
+            </button>
+          )}
         </div>
       </div>
 
@@ -158,25 +165,38 @@ export default function AdminTransactionsPage() {
           <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search desc or ref…" className="input-field pl-10" />
         </div>
-        <select className="input-field" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
-          <option value="">All Organizations</option>
-          {orgs?.map((o) => (
-            <option key={o._id} value={o._id}>{o.name}</option>
-          ))}
-        </select>
-        <select className="input-field" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">Credit &amp; Debit</option>
-          <option value="credit">Credits Only</option>
-          <option value="debit">Debits Only</option>
-        </select>
-        <select className="input-field" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">All Categories</option>
-          <option value="recharge">Recharge</option>
-          <option value="shipment_charge">Shipment Charge</option>
-          <option value="shipment_refund">Shipment Refund</option>
-          <option value="cod_remittance">COD Remittance</option>
-          <option value="admin_adjustment">Admin Adjustment</option>
-        </select>
+        <CustomSelect
+          ariaLabel="Filter by organization"
+          value={orgFilter}
+          onChange={setOrgFilter}
+          options={[
+            { value: '', label: 'All Organizations' },
+            ...(orgs ?? []).map((o) => ({ value: o._id, label: o.name })),
+          ]}
+        />
+        <CustomSelect
+          ariaLabel="Filter by transaction type"
+          value={type}
+          onChange={setType}
+          options={[
+            { value: '', label: 'Credit & Debit', dotClass: 'bg-slate-400' },
+            { value: 'credit', label: 'Credits Only', dotClass: 'bg-emerald-500' },
+            { value: 'debit', label: 'Debits Only', dotClass: 'bg-rose-500' },
+          ]}
+        />
+        <CustomSelect
+          ariaLabel="Filter by category"
+          value={category}
+          onChange={setCategory}
+          options={[
+            { value: '', label: 'All Categories' },
+            { value: 'recharge', label: 'Recharge' },
+            { value: 'shipment_charge', label: 'Shipment Charge' },
+            { value: 'shipment_refund', label: 'Shipment Refund' },
+            { value: 'cod_remittance', label: 'COD Remittance' },
+            { value: 'admin_adjustment', label: 'Admin Adjustment' },
+          ]}
+        />
       </div>
 
       {/* Ledger Table */}
@@ -237,21 +257,35 @@ export default function AdminTransactionsPage() {
             <form noValidate onSubmit={validateAdjust} className="space-y-4">
               <div>
                 <label className="label-text">Organization <RequiredMark /></label>
-                <select className={`input-field ${inputErrorClass(adjErrors.organizationId)}`} value={adj.organizationId} onChange={(e) => { setAdj({ ...adj, organizationId: e.target.value }); setAdjErrors((p) => ({ ...p, organizationId: undefined })); }}>
-                  <option value="">Select workspace…</option>
-                  {orgs?.map((o) => (
-                    <option key={o._id} value={o._id}>{o.name} ({formatCurrency(o.walletBalance)})</option>
-                  ))}
-                </select>
+                <CustomSelect
+                  ariaLabel="Adjustment organization"
+                  hasError={Boolean(adjErrors.organizationId)}
+                  placeholder="Select workspace…"
+                  value={adj.organizationId}
+                  onChange={(organizationId) => {
+                    setAdj({ ...adj, organizationId });
+                    setAdjErrors((p) => ({ ...p, organizationId: undefined }));
+                  }}
+                  options={(orgs ?? []).map((o) => ({
+                    value: o._id,
+                    label: o.name,
+                    description: `Balance: ${formatCurrency(o.walletBalance)}`,
+                  }))}
+                />
                 <FieldError message={adjErrors.organizationId} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Entry Type</label>
-                  <select className="input-field" value={adj.type} onChange={(e) => setAdj({ ...adj, type: e.target.value as 'credit' | 'debit' })}>
-                    <option value="credit">Credit (+ Add)</option>
-                    <option value="debit">Debit (- Deduct)</option>
-                  </select>
+                  <CustomSelect<'credit' | 'debit'>
+                    ariaLabel="Adjustment entry type"
+                    value={adj.type}
+                    onChange={(val) => setAdj({ ...adj, type: val })}
+                    options={[
+                      { value: 'credit', label: 'Credit (+ Add)', dotClass: 'bg-emerald-500' },
+                      { value: 'debit', label: 'Debit (- Deduct)', dotClass: 'bg-rose-500' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="label-text">Amount (₹) <RequiredMark /></label>

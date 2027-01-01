@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Barcode, Edit3, Plus, Save, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { CustomSelect } from '@/components/CustomSelect';
 import { FieldError, RequiredMark } from '@/components/FieldError';
 import { hasErrors, inputErrorClass, type FieldErrors } from '@/lib/validation';
 import { formatCurrency } from '@/lib/utils';
@@ -275,22 +276,22 @@ export default function AdminRatesPage() {
                 </div>
                 <div>
                   <label className="label-text">Courier Category <RequiredMark /></label>
-                  <select
-                    className="input-field"
+                  <CustomSelect<CourierCategory>
+                    ariaLabel="Courier category"
                     value={form.courierCategory}
-                    onChange={(e) => {
-                      const cat = e.target.value as CourierCategory;
+                    onChange={(cat) => {
                       setForm({
                         ...form,
                         courierCategory: cat,
                         mode: cat === 'by_road' ? 'surface' : 'air',
                       });
                     }}
-                  >
-                    <option value="by_road">By Road</option>
-                    <option value="by_air">By Air</option>
-                    <option value="premium">Premium</option>
-                  </select>
+                    options={[
+                      { value: 'by_road', label: 'By Road', dotClass: 'bg-blue-500', description: 'Surface mode' },
+                      { value: 'by_air', label: 'By Air', dotClass: 'bg-sky-500', description: 'Air mode' },
+                      { value: 'premium', label: 'Premium', dotClass: 'bg-indigo-500', description: 'Priority air mode' },
+                    ]}
+                  />
                 </div>
               </div>
 

@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { api } from '@/lib/api';
+import type { AccountType, AdminPermission } from '@/lib/permissions';
 
 export interface AuthUser {
   id: string;
@@ -9,6 +10,8 @@ export interface AuthUser {
   email: string;
   phone: string;
   isSuperAdmin: boolean;
+  accountType?: AccountType;
+  adminPermissions?: AdminPermission[];
   emailVerified: boolean;
   phoneVerified: boolean;
   hasPassword?: boolean;

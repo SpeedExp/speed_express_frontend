@@ -7,6 +7,7 @@ import { LogOut, MapPin, Plus, Shield, Trash2, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CustomSelect } from '@/components/CustomSelect';
 import { FieldError, RequiredMark } from '@/components/FieldError';
 import {
   hasErrors,
@@ -387,17 +388,18 @@ export default function SettingsPage() {
             <FieldError message={inviteErrors.phone} />
           </div>
           <div>
-            <select
-              className="input-field"
+            <CustomSelect
+              ariaLabel="Team member role"
               value={invite.role}
-              onChange={(e) => setInvite({ ...invite, role: e.target.value })}
-            >
-              <option value="admin">Admin</option>
-              <option value="manager">Manager</option>
-              <option value="operations">Operations</option>
-              <option value="finance">Finance</option>
-              <option value="support">Support</option>
-            </select>
+              onChange={(role) => setInvite({ ...invite, role })}
+              options={[
+                { value: 'admin', label: 'Admin', dotClass: 'bg-indigo-500', description: 'Full workspace control' },
+                { value: 'manager', label: 'Manager', dotClass: 'bg-brand-500', description: 'Orders, team & reports' },
+                { value: 'operations', label: 'Operations', dotClass: 'bg-sky-500', description: 'Dispatch & labels' },
+                { value: 'finance', label: 'Finance', dotClass: 'bg-emerald-500', description: 'Wallet & GST invoices' },
+                { value: 'support', label: 'Support', dotClass: 'bg-amber-500', description: 'Tracking & tickets' },
+              ]}
+            />
           </div>
           <div>
             <button type="submit" disabled={inviteMember.isPending} className="btn-primary w-full">

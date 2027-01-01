@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { getDefaultHomeRoute } from '@/lib/permissions';
 import { useAuthStore, type ActiveOrg, type AuthUser, type MembershipItem } from '@/store/authStore';
 
 declare global {
@@ -60,7 +61,7 @@ export function GoogleSignInButton({ mode = 'signin' }: GoogleSignInButtonProps)
         }>('/auth/google', { credential: response.credential });
         setSession(res.data);
         toast.success(`Welcome, ${res.data.user.name}!`);
-        window.location.assign(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
+        window.location.assign(getDefaultHomeRoute(res.data.user));
         return;
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Google sign-in failed');

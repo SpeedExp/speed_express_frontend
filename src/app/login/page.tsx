@@ -15,6 +15,7 @@ import {
   isValidPhone,
   type FieldErrors,
 } from '@/lib/validation';
+import { getDefaultHomeRoute } from '@/lib/permissions';
 import { useAuthStore, type ActiveOrg, type AuthUser, type MembershipItem } from '@/store/authStore';
 
 const IS_DEV = process.env.NEXT_PUBLIC_APP_ENV === 'development';
@@ -58,7 +59,7 @@ export default function LoginPage() {
       }>('/auth/login', { email: email.trim(), password });
       setSession(res.data);
       toast.success(`Welcome back, ${res.data.user.name}!`);
-      window.location.assign(res.data.user.isSuperAdmin ? '/dashboard/admin' : '/dashboard');
+      window.location.assign(getDefaultHomeRoute(res.data.user));
       return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');
@@ -119,7 +120,7 @@ export default function LoginPage() {
       });
       setSession(res.data);
       toast.success(`Welcome back, ${res.data.user.name}!`);
-      window.location.assign('/dashboard');
+      window.location.assign(getDefaultHomeRoute(res.data.user));
       return;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Invalid OTP');

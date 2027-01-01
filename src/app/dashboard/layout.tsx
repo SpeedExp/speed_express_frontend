@@ -30,18 +30,27 @@ import {
 import { BrandLogo } from '@/components/BrandLogo';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
+import {
+  ACCOUNT_TYPE_META,
+  getDefaultHomeRoute,
+  getRequiredPermissionForPath,
+  isStaffAccount,
+  resolveClientAccountType,
+  userHasAdminPermission,
+  type AdminPermission,
+} from '@/lib/permissions';
 import { cn, formatCurrency, formatStatusLabel } from '@/lib/utils';
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  permission?: AdminPermission;
 }
 
 interface NavGroup {
   id: string;
   title: string;
-  badge?: string;
   accent?: 'cyan' | 'slate';
   items: NavItem[];
 }
@@ -50,34 +59,31 @@ const ADMIN_GROUPS: NavGroup[] = [
   {
     id: 'admin-ops',
     title: 'Admin Operations',
-    badge: '4',
     accent: 'cyan',
     items: [
-      { href: '/dashboard/admin', label: 'Admin Overview', icon: ShieldAlert },
-      { href: '/dashboard/admin/orders', label: 'All Orders Received', icon: ClipboardList },
-      { href: '/dashboard/admin/shipments', label: 'All Shipments', icon: Truck },
-      { href: '/dashboard/admin/tickets', label: 'Support Tickets', icon: LifeBuoy },
+      { href: '/dashboard/admin', label: 'Admin Overview', icon: ShieldAlert, permission: 'admin:overview' },
+      { href: '/dashboard/admin/orders', label: 'All Orders Received', icon: ClipboardList, permission: 'admin:orders' },
+      { href: '/dashboard/admin/shipments', label: 'All Shipments', icon: Truck, permission: 'admin:shipments' },
+      { href: '/dashboard/admin/tickets', label: 'Support Tickets', icon: LifeBuoy, permission: 'admin:tickets' },
     ],
   },
   {
     id: 'admin-finance',
     title: 'Rates & Finance',
-    badge: '3',
     accent: 'cyan',
     items: [
-      { href: '/dashboard/admin/rates', label: 'Rate & Markup Rules', icon: SlidersHorizontal },
-      { href: '/dashboard/admin/barcodes', label: 'Barcode Inventory', icon: Barcode },
-      { href: '/dashboard/admin/transactions', label: 'Transaction Logs', icon: ReceiptIndianRupee },
+      { href: '/dashboard/admin/rates', label: 'Rate & Markup Rules', icon: SlidersHorizontal, permission: 'admin:rates' },
+      { href: '/dashboard/admin/barcodes', label: 'Barcode Inventory', icon: Barcode, permission: 'admin:barcodes' },
+      { href: '/dashboard/admin/transactions', label: 'Transaction Logs', icon: ReceiptIndianRupee, permission: 'admin:transactions' },
     ],
   },
   {
     id: 'admin-system',
     title: 'Access & Security',
-    badge: '2',
     accent: 'cyan',
     items: [
-      { href: '/dashboard/admin/users', label: 'Users & Orgs', icon: Users },
-      { href: '/dashboard/admin/audit', label: 'Audit Logs', icon: ScrollText },
+      { href: '/dashboard/admin/users', label: 'Users & Orgs', icon: Users, permission: 'admin:users' },
+      { href: '/dashboard/admin/audit', label: 'Audit Logs', icon: ScrollText, permission: 'admin:audit' },
     ],
   },
 ];
@@ -86,7 +92,6 @@ const SELLER_GROUPS: NavGroup[] = [
   {
     id: 'seller-shipping',
     title: 'Shipping Desk',
-    badge: '5',
     accent: 'slate',
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -99,7 +104,6 @@ const SELLER_GROUPS: NavGroup[] = [
   {
     id: 'seller-account',
     title: 'Billing & Settings',
-    badge: '3',
     accent: 'slate',
     items: [
       { href: '/dashboard/profile', label: 'My Profile & Billing', icon: UserCircle2 },
@@ -140,10 +144,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, []);
 
-  const navGroups = useMemo(
-    () => (user?.isSuperAdmin ? [...ADMIN_GROUPS, ...SELLER_GROUPS] : SELLER_GROUPS),
-    [user?.isSuperAdmin],
-  );
+  const accountType = resolveClientAccountType(user);
+  const staff = isStaffAccount(user);
+  const typeMeta = ACCOUNT_TYPE_META[accountType];
+
+  const navGroups = useMemo(() => {
+    const allowedAdminGroups = staff
+      ? ADMIN_GROUPS.map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) => !item.permission || userHasAdminPermission(user, item.permission),
+          ),
+        })).filter((group) => group.items.length > 0)
+      : [];
+
+    if (accountType === 'employee') {
+      const employeeAccountGroup: NavGroup = {
+        id: 'employee-account',
+        title: 'My Account',
+        accent: 'slate',
+        items: [{ href: '/dashboard/profile', label: 'My Profile & Billing', icon: UserCircle2 }],
+      };
+      return [...allowedAdminGroups, employeeAccountGroup];
+    }
+
+    return [...allowedAdminGroups, ...SELLER_GROUPS];
+  }, [accountType, staff, user]);
 
   const allNav = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
 
@@ -160,7 +186,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       setOpenGroups((prev) => (prev[matchedGroup.id] ? prev : { ...prev, [matchedGroup.id]: true }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, user?.isSuperAdmin]);
+  }, [pathname, accountType]);
 
   const toggleGroup = (groupId: string) => {
     setOpenGroups((prev) => {
@@ -209,6 +235,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
 
+  const homeHref = getDefaultHomeRoute(user);
+  const requiredAdminPerm = pathname.startsWith('/dashboard/admin')
+    ? getRequiredPermissionForPath(pathname)
+    : null;
+  const routeDenied = Boolean(
+    requiredAdminPerm && !userHasAdminPermission(user, requiredAdminPerm),
+  );
+
   return (
     <div className="min-h-screen bg-[#f5f9ff]">
       {/* Mobile Backdrop */}
@@ -228,7 +262,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {/* Pinned Brand Header */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
-          <Link href={user.isSuperAdmin ? '/dashboard/admin' : '/dashboard'} className="flex items-center">
+          <Link href={homeHref} className="flex items-center">
             <BrandLogo variant="dark" layout="horizontal" height={30} />
           </Link>
           <button
@@ -258,7 +292,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyanbrand-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  {user.isSuperAdmin ? 'Super Admin Mode' : 'Active Workspace'}
+                  {typeMeta.sidebarTitle}
                 </p>
                 <p className="mt-0.5 truncate text-[13px] font-bold text-white">
                   {activeOrganization.name}
@@ -372,11 +406,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       )}
                     >
                       <span>{group.title}</span>
-                      {group.badge && (
-                        <span className="rounded-full bg-white/[0.08] px-1.5 py-[1px] text-[9px] font-bold text-brand-200">
-                          {group.badge}
-                        </span>
-                      )}
+                      <span className="rounded-full bg-white/[0.08] px-1.5 py-[1px] text-[9px] font-bold text-brand-200">
+                        {group.items.length}
+                      </span>
                     </span>
                     <ChevronDown
                       className={cn(
@@ -486,21 +518,57 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <Link
               href="/dashboard/wallet"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-900 transition hover:bg-brand-100 sm:text-sm"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-900 transition hover:bg-brand-100 sm:text-sm"
+              title="Open Wallet & Billing"
             >
-              <Wallet className="h-4 w-4 text-brand-600" />
+              <Wallet className="h-4 w-4 shrink-0 text-brand-600" />
               <span>{formatCurrency(activeOrganization.walletBalance)}</span>
             </Link>
-            <Link href="/dashboard/orders" className="btn-primary hidden py-2 text-xs sm:inline-flex">
+            <Link
+              href="/dashboard/rates"
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition',
+                pathname.startsWith('/dashboard/rates')
+                  ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
+                  : 'border-brand-200 bg-white text-brand-800 hover:border-brand-300 hover:bg-brand-50',
+              )}
+              title="Open Shipping Rate Calculator"
+            >
+              <Calculator className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Rate Calculator</span>
+              <span className="sm:hidden">Rates</span>
+            </Link>
+            <Link
+              href="/dashboard/orders"
+              className="btn-primary hidden h-9 whitespace-nowrap py-0 text-xs md:inline-flex"
+            >
               + Create Order
             </Link>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
+          {routeDenied ? (
+            <div className="mx-auto max-w-lg rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-card">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <ShieldAlert className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-extrabold text-brand-950">Access Restricted</h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Your <strong>{typeMeta.label}</strong> account does not have permission to open this
+                page. Contact a Super Admin if you need access.
+              </p>
+              <Link href={homeHref} className="btn-primary mt-5 inline-flex">
+                Go to Allowed Workspace
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
 
       <ConfirmDialog

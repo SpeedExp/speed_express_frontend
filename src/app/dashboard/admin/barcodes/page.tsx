@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { api, API_BASE_URL } from '@/lib/api';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CustomSelect } from '@/components/CustomSelect';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatDateTime } from '@/lib/utils';
 
@@ -427,24 +428,39 @@ export default function AdminBarcodesPage() {
             className="input-field pl-10"
           />
         </div>
-        <select className="input-field" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
-          <option value="">All Categories</option>
-          <option value="by_road">By Road</option>
-          <option value="by_air">By Air</option>
-          <option value="premium">Premium</option>
-        </select>
-        <select className="input-field" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-          <option value="">All Shipment Types</option>
-          <option value="document">Document</option>
-          <option value="1_5_kg">1/5 KG</option>
-          <option value="1_kg">1 KG</option>
-        </select>
-        <select className="input-field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All Statuses</option>
-          <option value="available">Available</option>
-          <option value="assigned">Used (Assigned)</option>
-          <option value="void">Void</option>
-        </select>
+        <CustomSelect
+          ariaLabel="Filter by courier category"
+          value={catFilter}
+          onChange={setCatFilter}
+          options={[
+            { value: '', label: 'All Categories', dotClass: 'bg-slate-400' },
+            { value: 'by_road', label: 'By Road', dotClass: 'bg-blue-500' },
+            { value: 'by_air', label: 'By Air', dotClass: 'bg-sky-500' },
+            { value: 'premium', label: 'Premium', dotClass: 'bg-indigo-500' },
+          ]}
+        />
+        <CustomSelect
+          ariaLabel="Filter by shipment type"
+          value={typeFilter}
+          onChange={setTypeFilter}
+          options={[
+            { value: '', label: 'All Shipment Types' },
+            { value: 'document', label: 'Document' },
+            { value: '1_5_kg', label: '1/5 KG' },
+            { value: '1_kg', label: '1 KG' },
+          ]}
+        />
+        <CustomSelect
+          ariaLabel="Filter by barcode status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: '', label: 'All Statuses', dotClass: 'bg-slate-400' },
+            { value: 'available', label: 'Available', dotClass: 'bg-emerald-500' },
+            { value: 'assigned', label: 'Used (Assigned)', dotClass: 'bg-brand-600' },
+            { value: 'void', label: 'Void', dotClass: 'bg-rose-500' },
+          ]}
+        />
       </div>
 
       {/* Table */}
@@ -575,46 +591,57 @@ export default function AdminBarcodesPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="label-text">Courier Category *</label>
-                  <select
-                    className="input-field"
+                  <CustomSelect<CourierCategory>
+                    ariaLabel="Import courier category"
                     value={importCategory}
-                    onChange={(e) => setImportCategory(e.target.value as CourierCategory)}
-                  >
-                    <option value="by_road">By Road</option>
-                    <option value="by_air">By Air</option>
-                    <option value="premium">Premium</option>
-                  </select>
+                    onChange={(val) => {
+                      setImportCategory(val);
+                      setImportCourier('');
+                    }}
+                    options={[
+                      { value: 'by_road', label: 'By Road', dotClass: 'bg-blue-500', description: 'Surface cargo & parcels' },
+                      { value: 'by_air', label: 'By Air', dotClass: 'bg-sky-500', description: 'Express air network' },
+                      { value: 'premium', label: 'Premium', dotClass: 'bg-indigo-500', description: 'Priority guaranteed SLA' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="label-text">Shipment Type *</label>
-                  <select
-                    className="input-field"
+                  <CustomSelect<ShipmentType>
+                    ariaLabel="Import shipment type"
                     value={importType}
-                    onChange={(e) => setImportType(e.target.value as ShipmentType)}
-                  >
-                    <option value="document">Document</option>
-                    <option value="1_5_kg">1/5 KG</option>
-                    <option value="1_kg">1 KG</option>
-                  </select>
+                    onChange={setImportType}
+                    options={[
+                      { value: 'document', label: 'Document', description: 'Envelopes & papers' },
+                      { value: '1_5_kg', label: '1/5 KG', description: 'Standard 0.5–5 kg' },
+                      { value: '1_kg', label: '1 KG', description: 'Up to 1 kg slab' },
+                    ]}
+                  />
                 </div>
               </div>
 
               <div>
                 <label className="label-text">Assign to Specific Courier (Optional)</label>
-                <select
-                  className="input-field"
+                <CustomSelect
+                  ariaLabel="Assign to specific courier"
                   value={importCourier}
-                  onChange={(e) => setImportCourier(e.target.value)}
-                >
-                  <option value="">Shared Pool (any courier in {CATEGORY_META[importCategory].label})</option>
-                  {rateCards
-                    ?.filter((c) => c.courierCategory === importCategory)
-                    .map((c) => (
-                      <option key={c.courierCode} value={c.courierCode}>
-                        {c.serviceName} ({c.courierCode})
-                      </option>
-                    ))}
-                </select>
+                  onChange={setImportCourier}
+                  options={[
+                    {
+                      value: '',
+                      label: `Shared Pool (any ${CATEGORY_META[importCategory].label} courier)`,
+                      dotClass: 'bg-emerald-500',
+                    },
+                    ...(rateCards
+                      ?.filter((c) => c.courierCategory === importCategory)
+                      .map((c) => ({
+                        value: c.courierCode,
+                        label: c.serviceName,
+                        description: c.courierCode,
+                        dotClass: 'bg-brand-500',
+                      })) ?? []),
+                  ]}
+                />
               </div>
 
               <div>

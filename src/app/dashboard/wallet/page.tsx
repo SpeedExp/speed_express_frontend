@@ -7,6 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, FileText, Plus, ShieldCheck, Wallet } from
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CustomSelect } from '@/components/CustomSelect';
 import { FieldError, RequiredMark } from '@/components/FieldError';
 import { inputErrorClass } from '@/lib/validation';
 import { formatCurrency, formatDate, formatDateTime, formatStatusLabel } from '@/lib/utils';
@@ -175,17 +176,18 @@ export default function WalletPage() {
               </button>
             ))}
           </div>
-          <div className="sm:w-44">
+          <div className="sm:w-52">
             <label className="label-text">Method</label>
-            <select
-              className="input-field"
+            <CustomSelect<'upi' | 'card' | 'netbanking'>
+              ariaLabel="Payment method"
               value={method}
-              onChange={(e) => setMethod(e.target.value as 'upi' | 'card' | 'netbanking')}
-            >
-              <option value="upi">UPI Instant</option>
-              <option value="card">Debit / Credit Card</option>
-              <option value="netbanking">Net Banking</option>
-            </select>
+              onChange={setMethod}
+              options={[
+                { value: 'upi', label: 'UPI Instant', dotClass: 'bg-emerald-500', description: 'Zero fee • instant' },
+                { value: 'card', label: 'Debit / Credit Card', dotClass: 'bg-brand-500', description: 'Visa, Mastercard, RuPay' },
+                { value: 'netbanking', label: 'Net Banking', dotClass: 'bg-sky-500', description: 'All major Indian banks' },
+              ]}
+            />
           </div>
           <div className="sm:pt-6">
             <button

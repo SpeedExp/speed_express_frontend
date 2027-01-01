@@ -6,8 +6,8 @@ import { toast } from 'sonner';
 import { LifeBuoy, Plus, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { CustomSelect } from '@/components/CustomSelect';
 import { FieldError, RequiredMark } from '@/components/FieldError';
-import { inputErrorClass } from '@/lib/validation';
 import { formatDateTime, formatStatusLabel } from '@/lib/utils';
 
 interface Ticket {
@@ -115,16 +115,20 @@ export default function AdminTicketsPage() {
                 {t.organizationId?.name || '—'} • {formatStatusLabel(t.category)} • {formatDateTime(t.createdAt)}
               </p>
             </div>
-            <select
-              value={t.status}
-              onChange={(e) => updateStatus.mutate({ id: t._id, status: e.target.value })}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-brand-900"
-            >
-              <option value="open">Open</option>
-              <option value="in_progress">In Progress</option>
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
-            </select>
+            <div className="w-40 shrink-0">
+              <CustomSelect
+                size="sm"
+                ariaLabel="Ticket status"
+                value={t.status}
+                onChange={(status) => updateStatus.mutate({ id: t._id, status })}
+                options={[
+                  { value: 'open', label: 'Open', dotClass: 'bg-amber-500' },
+                  { value: 'in_progress', label: 'In Progress', dotClass: 'bg-sky-500' },
+                  { value: 'resolved', label: 'Resolved', dotClass: 'bg-emerald-500' },
+                  { value: 'closed', label: 'Closed', dotClass: 'bg-slate-400' },
+                ]}
+              />
+            </div>
           </div>
         ))}
         {!isLoading && (!tickets || tickets.length === 0) && (
@@ -146,36 +150,53 @@ export default function AdminTicketsPage() {
             <form noValidate onSubmit={submitNew} className="space-y-4">
               <div>
                 <label className="label-text">Organization <RequiredMark /></label>
-                <select className={`input-field ${inputErrorClass(errs.organizationId)}`} value={form.organizationId} onChange={(e) => { setForm({ ...form, organizationId: e.target.value }); setErrs((p) => ({ ...p, organizationId: undefined })); }}>
-                  <option value="">Select workspace…</option>
-                  {orgs?.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
-                </select>
+                <CustomSelect
+                  ariaLabel="Ticket organization"
+                  hasError={Boolean(errs.organizationId)}
+                  placeholder="Select workspace…"
+                  value={form.organizationId}
+                  onChange={(organizationId) => {
+                    setForm({ ...form, organizationId });
+                    setErrs((p) => ({ ...p, organizationId: undefined }));
+                  }}
+                  options={(orgs ?? []).map((o) => ({ value: o._id, label: o.name }))}
+                />
                 <FieldError message={errs.organizationId} />
               </div>
               <div>
                 <label className="label-text">Subject <RequiredMark /></label>
-                <input className={`input-field ${inputErrorClass(errs.subject)}`} value={form.subject} onChange={(e) => { setForm({ ...form, subject: e.target.value }); setErrs((p) => ({ ...p, subject: undefined })); }} />
+                <input className={`input-field ${errs.subject ? 'border-rose-400 ring-4 ring-rose-500/10' : ''}`} value={form.subject} onChange={(e) => { setForm({ ...form, subject: e.target.value }); setErrs((p) => ({ ...p, subject: undefined })); }} />
                 <FieldError message={errs.subject} />
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <select className="input-field" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                  <option value="delivery_delay">Delivery Delay</option>
-                  <option value="ndr_issue">NDR Issue</option>
-                  <option value="billing">Billing</option>
-                  <option value="cod_payout">COD Payout</option>
-                  <option value="technical">Technical</option>
-                </select>
-                <select className="input-field" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="urgent">Urgent</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Ticket category"
+                  value={form.category}
+                  onChange={(category) => setForm({ ...form, category })}
+                  options={[
+                    { value: 'delivery_delay', label: 'Delivery Delay' },
+                    { value: 'ndr_issue', label: 'NDR Issue' },
+                    { value: 'billing', label: 'Billing' },
+                    { value: 'cod_payout', label: 'COD Payout' },
+                    { value: 'technical', label: 'Technical' },
+                  ]}
+                />
+                <CustomSelect
+                  ariaLabel="Ticket priority"
+                  value={form.priority}
+                  onChange={(priority) => setForm({ ...form, priority })}
+                  options={[
+                    { value: 'low', label: 'Low', dotClass: 'bg-slate-400' },
+                    { value: 'medium', label: 'Medium', dotClass: 'bg-brand-500' },
+                    { value: 'high', label: 'High', dotClass: 'bg-amber-500' },
+                    { value: 'urgent', label: 'Urgent', dotClass: 'bg-rose-500' },
+                  ]}
+                />
                 <input className="input-field font-mono" placeholder="AWB (opt)" value={form.awb} onChange={(e) => setForm({ ...form, awb: e.target.value })} />
               </div>
               <div>
                 <label className="label-text">Description <RequiredMark /></label>
-                <textarea rows={3} className={`input-field ${inputErrorClass(errs.description)}`} value={form.description} onChange={(e) => { setForm({ ...form, description: e.target.value }); setErrs((p) => ({ ...p, description: undefined })); }} />
+                <textarea rows={3} className={`input-field ${errs.description ? 'border-rose-400 ring-4 ring-rose-500/10' : ''}`} value={form.description} onChange={(e) => { setForm({ ...form, description: e.target.value }); setErrs((p) => ({ ...p, description: undefined })); }} />
                 <FieldError message={errs.description} />
               </div>
               <div className="flex justify-end gap-2">

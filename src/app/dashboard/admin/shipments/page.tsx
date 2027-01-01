@@ -4,14 +4,16 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Edit3, ExternalLink, Search, X } from 'lucide-react';
+import { Edit3, ExternalLink, FileText, Printer, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
+import { CustomSelect, type SelectOption } from '@/components/CustomSelect';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 interface AdminShipment {
   _id: string;
   awb: string;
+  numberOfBoxes?: number;
   orderNumber: string;
   serviceName: string;
   courierCode: string;
@@ -22,6 +24,30 @@ interface AdminShipment {
   deliverySnapshot: { name: string; city: string; pincode: string };
   createdAt: string;
 }
+
+const FILTER_STATUS_OPTIONS: Array<SelectOption<string>> = [
+  { value: '', label: 'All Statuses', dotClass: 'bg-slate-300' },
+  { value: 'booked', label: 'Booked', dotClass: 'bg-brand-600' },
+  { value: 'picked_up', label: 'Picked Up', dotClass: 'bg-indigo-500' },
+  { value: 'in_transit', label: 'In Transit', dotClass: 'bg-cyanbrand-500' },
+  { value: 'out_for_delivery', label: 'Out for Delivery', dotClass: 'bg-amber-500' },
+  { value: 'delivered', label: 'Delivered', dotClass: 'bg-emerald-500' },
+  { value: 'ndr', label: 'NDR', dotClass: 'bg-orange-500' },
+  { value: 'rto_initiated', label: 'RTO Initiated', dotClass: 'bg-rose-400' },
+  { value: 'cancelled', label: 'Cancelled', dotClass: 'bg-rose-600' },
+];
+
+const NEXT_STATUS_OPTIONS: Array<SelectOption<string>> = [
+  { value: 'pickup_scheduled', label: 'Pickup Scheduled', dotClass: 'bg-slate-400' },
+  { value: 'picked_up', label: 'Picked Up', dotClass: 'bg-indigo-500' },
+  { value: 'in_transit', label: 'In Transit', dotClass: 'bg-cyanbrand-500' },
+  { value: 'out_for_delivery', label: 'Out for Delivery', dotClass: 'bg-amber-500' },
+  { value: 'delivered', label: 'Delivered', dotClass: 'bg-emerald-500' },
+  { value: 'ndr', label: 'NDR (Failed Attempt)', dotClass: 'bg-orange-500' },
+  { value: 'rto_initiated', label: 'RTO Initiated', dotClass: 'bg-rose-400' },
+  { value: 'rto_delivered', label: 'RTO Delivered', dotClass: 'bg-rose-500' },
+  { value: 'cancelled', label: 'Cancelled (Auto-Refund)', dotClass: 'bg-rose-600' },
+];
 
 export default function AdminShipmentsPage() {
   const qc = useQueryClient();
@@ -82,31 +108,26 @@ export default function AdminShipmentsPage() {
             className="input-field pl-10"
           />
         </div>
-        <select className="input-field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All Statuses</option>
-          <option value="booked">Booked</option>
-          <option value="picked_up">Picked Up</option>
-          <option value="in_transit">In Transit</option>
-          <option value="out_for_delivery">Out for Delivery</option>
-          <option value="delivered">Delivered</option>
-          <option value="ndr">NDR</option>
-          <option value="rto_initiated">RTO Initiated</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
+        <CustomSelect
+          ariaLabel="Filter shipments by status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={FILTER_STATUS_OPTIONS}
+        />
       </div>
 
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[1060px] text-left text-sm">
             <thead className="bg-brand-50/70 text-xs font-semibold uppercase text-slate-500">
               <tr>
-                <th className="px-5 py-3">AWB / Order</th>
-                <th className="px-5 py-3">Business</th>
-                <th className="px-5 py-3">Courier</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Hub</th>
-                <th className="px-5 py-3 text-right">Charge</th>
-                <th className="px-5 py-3 text-right">Action</th>
+                <th className="whitespace-nowrap px-5 py-3">AWB / Order</th>
+                <th className="whitespace-nowrap px-5 py-3">Business</th>
+                <th className="whitespace-nowrap px-5 py-3">Courier</th>
+                <th className="whitespace-nowrap px-5 py-3">Status</th>
+                <th className="whitespace-nowrap px-5 py-3">Hub</th>
+                <th className="whitespace-nowrap px-5 py-3 text-right">Bill Amount</th>
+                <th className="whitespace-nowrap px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -123,9 +144,26 @@ export default function AdminShipmentsPage() {
                   <td className="px-5 py-3.5 text-xs text-slate-600">{s.serviceName}</td>
                   <td className="px-5 py-3.5"><StatusBadge status={s.status} /></td>
                   <td className="px-5 py-3.5 text-xs text-slate-600">{s.currentLocation || '—'}</td>
-                  <td className="px-5 py-3.5 text-right font-bold text-brand-950">{formatCurrency(s.totalCharge)}</td>
+                  <td className="whitespace-nowrap px-5 py-3.5 text-right font-bold text-brand-950">
+                    {formatCurrency(s.totalCharge)}
+                  </td>
                   <td className="px-5 py-3.5 text-right">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <Link
+                        href={`/dashboard/shipments/${s.awb}/invoice?admin=1`}
+                        className="btn-secondary h-8 shrink-0 whitespace-nowrap px-2.5 py-0 text-xs"
+                        title="Download / Print Tax Invoice"
+                      >
+                        <FileText className="h-3.5 w-3.5 shrink-0" /> Invoice
+                      </Link>
+                      <Link
+                        href={`/dashboard/shipments/${s.awb}/label?admin=1`}
+                        className="btn-secondary h-8 shrink-0 whitespace-nowrap px-2.5 py-0 text-xs"
+                        title="Download / Print Shipping Label"
+                      >
+                        <Printer className="h-3.5 w-3.5 shrink-0" />{' '}
+                        {(s.numberOfBoxes ?? 1) > 1 ? `Slips (${s.numberOfBoxes})` : 'Label'}
+                      </Link>
                       <button
                         type="button"
                         onClick={() => {
@@ -133,11 +171,11 @@ export default function AdminShipmentsPage() {
                           setNextStatus('in_transit');
                           setLocation(s.currentLocation || '');
                         }}
-                        className="btn-secondary px-2.5 py-1.5 text-xs"
+                        className="btn-secondary h-8 shrink-0 whitespace-nowrap px-2.5 py-0 text-xs"
                       >
-                        <Edit3 className="h-3.5 w-3.5" /> Update
+                        <Edit3 className="h-3.5 w-3.5 shrink-0" /> Update
                       </button>
-                      <Link href={`/track?awb=${s.awb}`} className="btn-ghost px-2 py-1.5">
+                      <Link href={`/track?awb=${s.awb}`} className="btn-ghost h-8 w-8 shrink-0 p-0" title="Live tracking">
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
                     </div>
@@ -164,17 +202,12 @@ export default function AdminShipmentsPage() {
             <div className="space-y-4">
               <div>
                 <label className="label-text">Next Lifecycle Status</label>
-                <select className="input-field" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)}>
-                  <option value="pickup_scheduled">Pickup Scheduled</option>
-                  <option value="picked_up">Picked Up</option>
-                  <option value="in_transit">In Transit</option>
-                  <option value="out_for_delivery">Out for Delivery</option>
-                  <option value="delivered">Delivered</option>
-                  <option value="ndr">NDR (Failed Attempt)</option>
-                  <option value="rto_initiated">RTO Initiated</option>
-                  <option value="rto_delivered">RTO Delivered</option>
-                  <option value="cancelled">Cancelled (Auto-Refund)</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Next lifecycle status"
+                  value={nextStatus}
+                  onChange={setNextStatus}
+                  options={NEXT_STATUS_OPTIONS}
+                />
               </div>
               <div>
                 <label className="label-text">Current Hub / Location</label>
