@@ -169,6 +169,7 @@ export function resolveClientAccountType(user?: {
   isSuperAdmin?: boolean;
 } | null): AccountType {
   if (!user) return 'seller';
+  if (user.isSuperAdmin) return 'super_admin';
   if (
     user.accountType === 'super_admin' ||
     user.accountType === 'admin' ||
@@ -177,7 +178,7 @@ export function resolveClientAccountType(user?: {
   ) {
     return user.accountType;
   }
-  return user.isSuperAdmin ? 'super_admin' : 'seller';
+  return 'seller';
 }
 
 export function isStaffAccount(user?: {
